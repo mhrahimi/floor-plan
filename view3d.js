@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const API = 4;
+  const API = 6;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -30,7 +30,12 @@
     wood: hex('cdb592'), woodDark: hex('a88d69'), appliance: hex('eceeee'), dark: hex('3a3f46'), steel: hex('c3c8cc'),
     counter: hex('e4e0d8'), counterTop: hex('cbc5bb'), porcelain: hex('fbfbf9'), stone: hex('dbd5ca'), box: hex('dcd6cc'), ink: hex('2b2f35'),
     shirt: hex('7d93ab'), pants: hex('4f5b69'), skin: hex('ddd6cd'), shoes: hex('33383f'), hair: hex('5b534c'), chair: hex('3f454d'),
+    legs: hex('4a4038'), mattress: hex('f7f6f2'), duvet: hex('e9edf1'), throw: hex('a3b09f'), headboard: hex('c4b8a8'), pad: hex('d6cdbf'),
+    handle: hex('9ea5ac'), chrome: hex('d7dbde'), glassDark: hex('30363c'), cab: hex('dcd7ce'), front: hex('e9e5dd'), kick: hex('8f8a82'),
+    frame: hex('5d646c'), casing: hex('fbfaf7'), beanbag: hex('c49e55'), seam: hex('a8843f'), woodMid: hex('c0a684'), boxLid: hex('d3cbbe'),
+    riser: hex('e2ddd4'), tread: hex('b99b75'), rail: hex('5a5048'), keys: hex('e4e6e8'), screen: hex('23272c'),
   };
+  const BOOKS = ['8c4a3c', '3f5d7a', 'c9a227', '5b7a52', 'e7e1d2', '6d4f7a', 'b86b3f', '2f3b45'].map(hex);   // book spines
   const floorColor = c => { const v = hex(c); return v[0] > .99 && v[1] > .99 && v[2] > .99 ? hex('f8f7f3') : v; };
 
   /* ---------- 2D helpers (plan coordinates) ---------- */
@@ -74,8 +79,17 @@
     if (idx.length === 3) out.push([idx[0], idx[1], idx[2]]);
     return out;
   }
-  const rect = (x0, y0, x1, y1) => [{x: x0, y: y0}, {x: x1, y: y0}, {x: x1, y: y1}, {x: x0, y: y1}];
-  const ellipse = (cx, cy, rx, ry, seg) => Array.from({length: seg}, (_, i) => { const a = i / seg * Math.PI * 2; return {x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry}; });
+  /* outlines carry ins(d): the same outline moved inward by d, point for point (rounded slabs and basins use it) */
+  function rect(x0, y0, x1, y1) {
+    const r = [{x: x0, y: y0}, {x: x1, y: y0}, {x: x1, y: y1}, {x: x0, y: y1}], sx = x1 >= x0 ? 1 : -1, sy = y1 >= y0 ? 1 : -1;
+    r.ins = d => { d = Math.max(0, Math.min(d, Math.abs(x1 - x0) / 2 - .01, Math.abs(y1 - y0) / 2 - .01)); return rect(x0 + d * sx, y0 + d * sy, x1 - d * sx, y1 - d * sy); };
+    return r;
+  }
+  function ellipse(cx, cy, rx, ry, seg) {
+    const r = Array.from({length: seg}, (_, i) => { const a = i / seg * Math.PI * 2; return {x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry}; });
+    r.ins = d => ellipse(cx, cy, Math.max(rx - d, .02), Math.max(ry - d, .02), seg);
+    return r;
+  }
   const rot = (p, deg) => { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return {x: p.x * c - p.y * s, y: p.x * s + p.y * c}; };
 
   /* ---------- mesh building: interleaved x y z, nx ny nz, r g b a ---------- */
@@ -86,16 +100,23 @@
     quad(a, b, c, d, n, col) { this.tri(a, b, c, n, col); this.tri(a, c, d, n, col); }
     get count() { return this.v.length / 10; }
   }
-  /* extrude a plan polygon from height z0 to z1; normals point outward whichever way it winds */
-  function prism(mesh, pts, z0, z1, col, topCol) {
+  /* extrude a plan polygon from height z0 to z1; normals point outward whichever way it winds.
+   * With smooth set, sides meeting at less than about 36 degrees share their normals, so curves look round. */
+  function prism(mesh, pts, z0, z1, col, topCol, smooth) {
     pts = cleanPoly(pts);
     if (pts.length < 3 || !isFinite(z0) || !isFinite(z1) || !(z1 > z0)) return false;
     const A = area2(pts); if (!(Math.abs(A) > 1e-4)) return false;
-    const s = A > 0 ? 1 : -1, n = pts.length;
+    const s = A > 0 ? 1 : -1, n = pts.length, E = [];
     for (let i = 0; i < n; i++) {
       const a = pts[i], b = pts[(i + 1) % n], dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
-      if (L < 1e-6) continue;
-      mesh.quad([a.x, z0, a.y], [b.x, z0, b.y], [b.x, z1, b.y], [a.x, z1, a.y], [s * dy / L, 0, -s * dx / L], col);
+      E.push(L < 1e-6 ? null : [s * dy / L, 0, -s * dx / L, L]);
+    }
+    const vn = (f, g) => (!smooth || !g || f[0] * g[0] + f[2] * g[2] < .81) ? f : (unit3([f[0] * f[3] + g[0] * g[3], 0, f[2] * f[3] + g[2] * g[3]]) || f);
+    for (let i = 0; i < n; i++) {
+      const f = E[i]; if (!f) continue;
+      const a = pts[i], b = pts[(i + 1) % n], na = vn(f, E[(i - 1 + n) % n]), nb = vn(f, E[(i + 1) % n]);
+      mesh.vert([a.x, z0, a.y], na, col); mesh.vert([b.x, z0, b.y], nb, col); mesh.vert([b.x, z1, b.y], nb, col);
+      mesh.vert([a.x, z0, a.y], na, col); mesh.vert([b.x, z1, b.y], nb, col); mesh.vert([a.x, z1, a.y], na, col);
     }
     for (const [i, j, k] of triangulate(pts)) {
       mesh.tri([pts[i].x, z1, pts[i].y], [pts[j].x, z1, pts[j].y], [pts[k].x, z1, pts[k].y], [0, 1, 0], topCol || col);
@@ -109,15 +130,399 @@
     return true;
   }
 
-  /* ---------- objects from the library, in their own coordinates (-y is the back) ---------- */
-  function legs(P, x0, y0, x1, y1, z1, s, col) { const i = 3; for (const [x, y] of [[x0 + i, y0 + i], [x1 - i - s, y0 + i], [x0 + i, y1 - i - s], [x1 - i - s, y1 - i - s]]) P(rect(x, y, x + s, y + s), 0, z1, col); }
-  function chair(P, x0, y0, x1, y1, backAtFront) {
-    P(rect(x0, y0, x1, y1), 42, 46, C.woodDark); legs(P, x0, y0, x1, y1, 42, 3, C.woodDark);
-    if (backAtFront) P(rect(x0, y0, x1, y0 + 4), 46, 88, C.woodDark); else P(rect(x0, y1 - 4, x1, y1), 46, 88, C.woodDark);
+  /* ---------- 3D helpers ---------- */
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  function unit3(a) { const l = Math.hypot(a[0], a[1], a[2]); return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : null; }
+  function newell(r) {   // area vector of a loop of points (twice the area, by the right-hand rule)
+    let x = 0, y = 0, z = 0;
+    for (let i = 0, n = r.length; i < n; i++) { const a = r[i], b = r[(i + 1) % n]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); }
+    return [x, y, z];
   }
+  function centroid3(r) { let x = 0, y = 0, z = 0; for (const p of r) { x += p[0]; y += p[1]; z += p[2]; } return [x / r.length, y / r.length, z / r.length]; }
+  function bbox(pts) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; } return {x0, y0, x1, y1}; }
+  /* a rectangle with rounded corners (seg points per corner), wound like rect() */
+  function rrect(x0, y0, x1, y1, r, seg, keep) {   // keep: the same number of points even when the corners are sharp
+    if (x1 < x0) [x0, x1] = [x1, x0]; if (y1 < y0) [y0, y1] = [y1, y0];
+    r = Math.max(0, Math.min(r || 0, (x1 - x0) / 2 - .01, (y1 - y0) / 2 - .01));
+    if (r < .05 && !keep) return rect(x0, y0, x1, y1);
+    seg = Math.max(1, seg || 4); const out = [];
+    for (const [cx, cy, a0] of [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]])
+      for (let i = 0; i <= seg; i++) { const a = (a0 + 90 * i / seg) * Math.PI / 180; out.push({x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r}); }
+    out.ins = d => { d = Math.max(0, Math.min(d, (x1 - x0) / 2 - .02, (y1 - y0) / 2 - .02)); return rrect(x0 + d, y0 + d, x1 - d, y1 - d, Math.max(0, r - d), seg, true); };
+    return out;
+  }
+  /* move each edge of a (nearly) convex outline inward by d (outward if d < 0) */
+  function inset(pts, d) {
+    const n = pts.length, s = area2(pts) > 0 ? 1 : -1, out = [];
+    const inN = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy); return L > 1e-9 ? {x: -s * dy / L, y: s * dx / L} : null; };
+    for (let i = 0; i < n; i++) {
+      const c = pts[i], n1 = inN(pts[(i - 1 + n) % n], c) || inN(c, pts[(i + 1) % n]), n2 = inN(c, pts[(i + 1) % n]) || n1;
+      if (!n1) { out.push({x: c.x, y: c.y}); continue; }
+      let mx = n1.x + n2.x, my = n1.y + n2.y; const ml = Math.hypot(mx, my);
+      if (ml < 1e-6) { mx = n1.x; my = n1.y; } else { mx /= ml; my /= ml; }
+      const k = d / Math.max(.35, mx * n1.x + my * n1.y);
+      out.push({x: c.x + mx * k, y: c.y + my * k});
+    }
+    return out;
+  }
+  /* two unit vectors across direction t; u follows `side` (default: up, or x for things standing upright) */
+  function axisFrame(t, side) {
+    const s = side || (Math.abs(t[2]) < .9 ? [0, 0, 1] : [1, 0, 0]), k = dot3(s, t);
+    let u = unit3([s[0] - t[0] * k, s[1] - t[1] * k, s[2] - t[2] * k]);
+    if (!u) u = unit3(cross3(t, Math.abs(t[0]) < .9 ? [1, 0, 0] : [0, 1, 0])) || [1, 0, 0];
+    return [u, cross3(t, u)];
+  }
+  function circle3(o, u, v, ru, rv, n) {
+    const out = [];
+    for (let i = 0; i < n; i++) { const g = i / n * Math.PI * 2, a = Math.cos(g) * ru, b = Math.sin(g) * rv; out.push([o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b, o[2] + u[2] * a + v[2] * b]); }
+    return out;
+  }
+  /* a limb: an elliptical tube from a to b with rounded ends; ra, rb are [radius along side, radius across] */
+  function capsuleRings(a, b, ra, rb, n, m, side) {
+    const d = sub3(b, a), L = Math.hypot(d[0], d[1], d[2]); if (!(L > 1e-6)) return null;
+    const t = [d[0] / L, d[1] / L, d[2] / L], [u, v] = axisFrame(t, side), rings = [];
+    const at = (o, s) => [o[0] + t[0] * s, o[1] + t[1] * s, o[2] + t[2] * s];
+    const ca = Math.min(ra[0], ra[1]), cb = Math.min(rb[0], rb[1]);
+    for (let j = 0; j <= m; j++) { const th = j / m * Math.PI / 2, k = Math.max(.03, Math.sin(th)); rings.push(circle3(at(a, -ca * Math.cos(th)), u, v, ra[0] * k, ra[1] * k, n)); }
+    for (let j = m; j >= 0; j--) { const th = j / m * Math.PI / 2, k = Math.max(.03, Math.sin(th)); rings.push(circle3(at(b, cb * Math.cos(th)), u, v, rb[0] * k, rb[1] * k, n)); }
+    return rings;
+  }
+  /* rings for a slab: an outline from z0 to z1 with its top edge rounded (radius r), optionally the
+   * bottom edge too (rb), a soft crown on top (dome, like a cushion) and a lean (the top shifted along y) */
+  function slabRings(pts, z0, z1, r, rb, steps, dome, lean) {
+    if (!pts || pts.length < 3 || !(z1 > z0) || !pts.every(p => isFinite(p.x) && isFinite(p.y)) || !(Math.abs(area2(pts)) > 1e-4)) return null;
+    const b = bbox(pts), half = Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2, H = z1 - z0, L = [], shape = d => d > .005 ? (pts.ins ? pts.ins(d) : inset(pts, d)) : pts;
+    rb = clamp(rb || 0, 0, Math.min(H * .45, half * .85)); r = clamp(r || 0, 0, Math.min(H - rb, half * .85));
+    const push = (d, z) => { const q = L[L.length - 1]; if (!q || Math.abs(q[0] - d) > .01 || Math.abs(q[1] - z) > .01) L.push([d, z]); };
+    if (rb > .05) for (let i = 0; i <= steps; i++) { const a = i / steps * Math.PI / 2; push(rb * (1 - Math.sin(a)), z0 + rb * (1 - Math.cos(a))); } else push(0, z0);
+    if (r > .05) for (let i = 0; i <= steps; i++) { const a = i / steps * Math.PI / 2; push(r * (1 - Math.cos(a)), z1 - r + r * Math.sin(a)); } else push(0, z1);
+    const out = L.map(([d, z]) => { const off = lean ? lean * (z - z0) / H : 0; return shape(d).map(q => [q.x, q.y + off, z]); });
+    if (dome > 0) {   // a soft crown: the top outline drawn in toward its middle, a little higher each time
+      const t = out[out.length - 1], c = centroid3(t);
+      for (const [k, dz] of [[.7, .65], [.36, 1]]) out.push(t.map(p => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k, z1 + dome * dz]));
+    }
+    return out;
+  }
+
+  /* side faces between rings of points (closed loops, all the same length), capped at both ends.
+   * Normals come from the geometry and are shared across edges flatter than `crease` degrees. */
+  function loft(mesh, rings, col, opt) {
+    opt = opt || {};
+    const R = rings.length, n = R ? rings[0].length : 0;
+    if (R < 2 || n < 3) return false;
+    for (const r of rings) { if (r.length !== n) return false; for (const p of r) if (!(isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2]))) return false; }
+    let N = null, best = 0;
+    for (const r of rings) { const q = newell(r), l = dot3(q, q); if (l > best) { best = l; N = q; } }
+    if (!(best > 1e-10)) return false;
+    let A = sub3(centroid3(rings[R - 1]), centroid3(rings[0]));
+    if (!(dot3(A, A) > 1e-10)) A = N;
+    const s = (dot3(N, A) >= 0 ? 1 : -1) * (opt.inside ? -1 : 1);
+    const cosC = Math.cos((opt.crease === undefined ? 35 : opt.crease) * Math.PI / 180), F = [];
+    for (let k = 0; k < R - 1; k++) {
+      const row = [];
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, q = newell([rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]]), l = Math.hypot(q[0], q[1], q[2]);
+        row.push(l > 1e-9 ? [q[0] * s / l, q[1] * s / l, q[2] * s / l, l] : null);
+      }
+      F.push(row);
+    }
+    const corner = (k, i, f) => {   // the normal at ring k, point i, as the face f sees it
+      let x = 0, y = 0, z = 0;
+      for (let kk = k - 1; kk <= k; kk++) {
+        if (kk < 0 || kk > R - 2) continue;
+        for (const ii of [(i - 1 + n) % n, i]) {
+          const g = F[kk][ii];
+          if (g && (g === f || g[0] * f[0] + g[1] * f[1] + g[2] * f[2] >= cosC)) { x += g[0] * g[3]; y += g[1] * g[3]; z += g[2] * g[3]; }
+        }
+      }
+      return unit3([x, y, z]) || f;
+    };
+    for (let k = 0; k < R - 1; k++) {
+      const cc = (opt.bands && opt.bands[k]) || col;
+      for (let i = 0; i < n; i++) {
+        const f = F[k][i]; if (!f) continue;
+        const j = (i + 1) % n, a = rings[k][i], b = rings[k][j], c = rings[k + 1][j], d = rings[k + 1][i];
+        const na = corner(k, i, f), nb = corner(k, j, f), nc = corner(k + 1, j, f), nd = corner(k + 1, i, f);
+        mesh.vert(a, na, cc); mesh.vert(b, nb, cc); mesh.vert(c, nc, cc);
+        mesh.vert(a, na, cc); mesh.vert(c, nc, cc); mesh.vert(d, nd, cc);
+      }
+    }
+    const cap = (ring, dir, cc) => {
+      const q = newell(ring), u = unit3(q); if (!u || Math.hypot(q[0], q[1], q[2]) < 1e-6) return;
+      const g = s * dir, nrm = [u[0] * g, u[1] * g, u[2] * g], ax = Math.abs(q[0]), ay = Math.abs(q[1]), az = Math.abs(q[2]);
+      const p2 = ring.map(ay >= ax && ay >= az ? p => ({x: p[0], y: p[2]}) : ax >= az ? p => ({x: p[1], y: p[2]}) : p => ({x: p[0], y: p[1]}));
+      for (const [i, j, k] of triangulate(p2)) mesh.tri(ring[i], ring[j], ring[k], nrm, cc);
+    };
+    if (opt.top !== false) cap(rings[R - 1], 1, opt.topCol || col);
+    const low = Math.min(...rings[0].map(p => p[1]));
+    if (opt.bottom === true || (opt.bottom === undefined && !opt.inside && low > .5)) cap(rings[0], -1, col);
+    return true;
+  }
+  /* a closed surface from a grid of points: rows run from one pole to the other, each row a loop */
+  function surface(mesh, grid, col, center) {
+    const R = grid.length, n = R ? grid[0].length : 0;
+    if (R < 3 || n < 3) return false;
+    for (const r of grid) for (const p of r) if (!(isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2]))) return false;
+    const N = grid.map(r => r.map(() => [0, 0, 0]));
+    for (let k = 0; k < R - 1; k++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, q = newell([grid[k][i], grid[k][j], grid[k + 1][j], grid[k + 1][i]]);
+      for (const [kk, ii] of [[k, i], [k, j], [k + 1, j], [k + 1, i]]) { const m = N[kk][ii]; m[0] += q[0]; m[1] += q[1]; m[2] += q[2]; }
+    }
+    for (const k of [0, R - 1]) {   // a pole: every point of the row is the same point, so they share one normal
+      const r = grid[k]; if (Math.hypot(...sub3(r[0], r[Math.floor(n / 2)])) > 1e-4) continue;
+      const m = [0, 0, 0]; for (const q of N[k]) { m[0] += q[0]; m[1] += q[1]; m[2] += q[2]; } N[k] = N[k].map(() => m);
+    }
+    let score = 0;
+    for (let k = 0; k < R; k++) for (let i = 0; i < n; i++) score += dot3(N[k][i], sub3(grid[k][i], center));
+    const g = score < 0 ? -1 : 1, nn = (k, i) => { const u = unit3(N[k][i]) || [0, 1, 0]; return [u[0] * g, u[1] * g, u[2] * g]; };
+    const area = (a, b, c) => { const q = cross3(sub3(b, a), sub3(c, a)); return dot3(q, q) > 1e-10; };
+    for (let k = 0; k < R - 1; k++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, a = grid[k][i], b = grid[k][j], c = grid[k + 1][j], d = grid[k + 1][i];
+      if (area(a, b, c)) { mesh.vert(a, nn(k, i), col); mesh.vert(b, nn(k, j), col); mesh.vert(c, nn(k + 1, j), col); }
+      if (area(a, c, d)) { mesh.vert(a, nn(k, i), col); mesh.vert(c, nn(k + 1, j), col); mesh.vert(d, nn(k + 1, i), col); }
+    }
+    return true;
+  }
+  /* the flat top of a slab with a hole in it; both outlines are star-shaped around the hole's centre */
+  function rayHit(poly, cx, cy, dx, dy) {
+    let best = Infinity;
+    for (let i = 0, n = poly.length; i < n; i++) {
+      const a = poly[i], b = poly[(i + 1) % n], ex = b.x - a.x, ey = b.y - a.y, den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((a.x - cx) * ey - (a.y - cy) * ex) / den, s = ((a.x - cx) * dy - (a.y - cy) * dx) / den;
+      if (t > 1e-9 && s >= -1e-7 && s <= 1 + 1e-7 && t < best) best = t;
+    }
+    return best;
+  }
+  function holedTop(mesh, outer, hole, z, col, W2) {
+    let cx = 0, cy = 0; for (const p of hole) { cx += p.x / hole.length; cy += p.y / hole.length; }
+    const ang = p => Math.atan2(p.y - cy, p.x - cx), all = [...hole.map(ang), ...outer.map(ang)].sort((a, b) => a - b), A = [];
+    for (const a of all) if (!A.length || a - A[A.length - 1] > 1e-7) A.push(a);
+    const rows = A.map(a => {
+      const dx = Math.cos(a), dy = Math.sin(a), ti = rayHit(hole, cx, cy, dx, dy), to = rayHit(outer, cx, cy, dx, dy);
+      return isFinite(ti) && isFinite(to) && to > ti ? [W2({x: cx + dx * ti, y: cy + dy * ti}), W2({x: cx + dx * to, y: cy + dy * to})] : null;
+    });
+    let ok = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const r0 = rows[i], r1 = rows[(i + 1) % rows.length]; if (!r0 || !r1) continue;
+      mesh.quad([r0[0].x, z, r0[0].y], [r0[1].x, z, r0[1].y], [r1[1].x, z, r1[1].y], [r1[0].x, z, r1[0].y], [0, 1, 0], col); ok++;
+    }
+    return ok > 2;
+  }
+  /* a soft shadow on the floor: darkest along the outline (world plan coordinates), fading out over `spread` */
+  function softShadow(shade, pts, spread, alpha, z, fill, q) {   // q < 1: fewer points round corners, one band instead of two
+    pts = cleanPoly(pts); const n = pts.length; if (n < 3) return;
+    const A = area2(pts); if (!(Math.abs(A) > .3) || !(spread > 0)) return;
+    const s = A > 0 ? 1 : -1, en = [];
+    for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1; en.push({x: s * dy / L, y: -s * dx / L}); }
+    const base = [], dir = [];
+    for (let i = 0; i < n; i++) {
+      const e0 = en[(i - 1 + n) % n], e1 = en[i], p = pts[i], turn = Math.atan2(e0.x * e1.y - e0.y * e1.x, e0.x * e1.x + e0.y * e1.y);
+      if (turn * s > 1e-3) {   // an outside corner: round it
+        const k = Math.max(1, Math.ceil(Math.abs(turn) / (Math.PI / ((q || 1) >= .9 ? 5 : (q || 1) >= .6 ? 3 : 2)))), a0 = Math.atan2(e0.y, e0.x);
+        for (let j = 0; j <= k; j++) { const a = a0 + turn * j / k; base.push(p); dir.push({x: Math.cos(a), y: Math.sin(a)}); }
+      } else {
+        let mx = e0.x + e1.x, my = e0.y + e1.y; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+        const k = 1 / Math.max(.45, mx * e0.x + my * e0.y); base.push(p); dir.push({x: mx * k, y: my * k});
+      }
+    }
+    const m = base.length, one = (q || 1) < .6, F = one ? [0, 1] : [0, .42, 1], AL = one ? [alpha, 0] : [alpha, alpha * .36, 0], N = [0, 1, 0], col = a => [0, 0, 0, a];
+    const R = F.map(f => base.map((p, i) => [p.x + dir[i].x * spread * f, z, p.y + dir[i].y * spread * f]));
+    for (let j = 0; j < F.length - 1; j++) for (let i = 0; i < m; i++) {
+      const i2 = (i + 1) % m, a = R[j][i], b = R[j][i2], c = R[j + 1][i2], d = R[j + 1][i];
+      shade.vert(a, N, col(AL[j])); shade.vert(b, N, col(AL[j])); shade.vert(c, N, col(AL[j + 1]));
+      shade.vert(a, N, col(AL[j])); shade.vert(c, N, col(AL[j + 1])); shade.vert(d, N, col(AL[j + 1]));
+    }
+    if (fill) for (const [i, j, k] of triangulate(pts)) shade.tri([pts[i].x, z, pts[i].y], [pts[j].x, z, pts[j].y], [pts[k].x, z, pts[k].y], N, col(alpha));
+  }
+
+  /* ---------- the kit an object is built with ----------
+   * Objects are modelled in their own coordinates (x across, y from the back (-) to the front (+), z up)
+   * and placed by the item's position, turn and mirroring. Everything below takes those coordinates:
+   *   P(pts, z0, z1, col, top)                 an upright prism; curved sides shade smoothly
+   *   P.slab(pts, z0, z1, col, r, {rb, dome, lean, steps})   rounded top (and bottom) edges, crown, lean
+   *   P.loft(rings, col, opt)  P.lathe(profile, col, opt)  P.tube(a, b, r, col)  P.limb(a, b, ra, rb, col)
+   *   P.path(points, r, col)  P.surf(fn, nu, nv, col, centre, foot)  P.blob(c, r, col, opt)
+   *   P.basin(outer, z0, z1, hole, profile, col, inCol)  P.glass(pts, z0, z1)  P.disc(x, y, r, z, col)
+   *   P.child(dx, dy, deg) and P.map(fn): the same kit in moved, turned or scaled coordinates
+   * Parts that touch the object's floor leave a soft contact shadow; P.only(pts) puts one outline in their
+   * place, and P.pad(pts, a) / P.noPad() set the faint shadow under the whole object. */
+  function makeKit(ctx, T) {
+    const toItem = T || (p => p);
+    const W2 = p => ctx.xf(toItem(p));
+    const W3 = p => { const q = ctx.xf(toItem({x: p[0], y: p[1]})); return [q.x, p[2], q.y]; };
+    const touch = (pts, z) => { if (!ctx.locked && z < ctx.base + 1.5 && pts && pts.length > 2) ctx.foot.push(pts.map(toItem)); };
+    /* a part that can't be built counts as skipped only if its numbers are bad; parts that vanish because
+     * the object was drawn tiny (no width left, say) are simply left out */
+    const fin2 = pts => !!pts && pts.every(p => isFinite(p.x) && isFinite(p.y)), fin3 = rings => rings.every(r => r.every(p => isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2])));
+    const miss = ok => { if (!ok) ctx.skipped++; };
+    const P = (pts, z0, z1, col, top) => { if (!prism(ctx.solid, pts.map(W2), z0, z1, col, top, true)) { miss(fin2(pts) && isFinite(z0) && isFinite(z1)); return; } touch(pts, z0); };
+    P.q = ctx.q; P.fine = ctx.q >= .6; P.steps = ctx.q >= .9 ? 3 : ctx.q >= .6 ? 2 : 1; P.cs = ctx.q >= .9 ? 3 : ctx.q >= .6 ? 2 : 1;   // corner segments
+    P.seg = n => Math.max(4, Math.round(n * ctx.q));
+    P.loft = (rings, col, opt) => {
+      opt = opt || {};
+      if (!loft(opt.glass ? ctx.glass : ctx.solid, rings.map(r => r.map(W3)), col, opt)) { miss(fin3(rings)); return; }
+      if (opt.foot === false) return;
+      let zm = Infinity, ri = 0; rings.forEach((r, i) => { for (const p of r) if (p[2] < zm) { zm = p[2]; ri = i; } });
+      touch(opt.foot || rings[ri].map(p => ({x: p[0], y: p[1]})), zm);
+    };
+    P.slab = (pts, z0, z1, col, r, opt) => {
+      opt = opt || {};
+      const rings = slabRings(pts, z0, z1, r, opt.rb, opt.steps || P.steps, opt.dome, opt.lean);
+      if (!rings) { miss(fin2(pts) && isFinite(z0) && isFinite(z1)); return; }
+      P.loft(rings, col, {topCol: opt.topCol, crease: opt.crease, foot: z0 < ctx.base + 1.5 ? pts : false});
+    };
+    P.lathe = (prof, col, opt) => {   // circles (or ellipses, with ry) of radius r at height z, from the bottom up
+      opt = opt || {}; const n = P.seg(opt.seg || 16), cx = opt.cx || 0, cy = opt.cy || 0, ry = opt.ry || 1;
+      P.loft(prof.map(([r, z]) => ellipse(cx, cy, Math.max(r, .02), Math.max(r * ry, .02), n).map(p => [p.x, p.y, z])), col, opt);
+    };
+    P.tube = (a, b, r, col, opt) => {   // a cylinder, or a cone if r is [ra, rb]
+      opt = opt || {}; const d = sub3(b, a), L = Math.hypot(d[0], d[1], d[2]); if (!(L > 1e-6)) return;
+      const t = [d[0] / L, d[1] / L, d[2] / L], [u, v] = axisFrame(t, opt.side), n = P.seg(opt.seg || 10);
+      const ra = Array.isArray(r) ? r[0] : r, rb = Array.isArray(r) ? r[1] : r;
+      P.loft([circle3(a, u, v, ra, ra, n), circle3(b, u, v, rb, rb, n)], col, {foot: opt.foot});
+    };
+    P.limb = (a, b, ra, rb, col, side) => { const rings = capsuleRings(a, b, ra, rb, P.seg(10), Math.max(2, P.steps), side); if (rings) P.loft(rings, col, {top: false, bottom: false}); else miss(fin3([[a, b]])); };
+    P.path = (pts, r, col, opt) => {   // a bent tube through points (taps, rails)
+      opt = opt || {}; const n = P.seg(opt.seg || 10), m = pts.length; if (m < 2) return;
+      const rings = pts.map((p, i) => {
+        const t = unit3(sub3(pts[Math.min(m - 1, i + 1)], pts[Math.max(0, i - 1)])) || [0, 0, 1], [u, v] = axisFrame(t, opt.side);
+        return circle3(p, u, v, r, r, n);
+      });
+      P.loft(rings, col, {crease: 50, foot: false});
+    };
+    P.surf = (fn, nu, nv, col, center, foot) => {
+      nu = P.seg(nu); nv = Math.max(3, P.seg(nv)); const grid = [];
+      for (let k = 0; k <= nv; k++) { const row = []; for (let i = 0; i < nu; i++) row.push(W3(fn(i / nu, k / nv))); grid.push(row); }
+      if (!surface(ctx.solid, grid, col, W3(center))) { miss(fin3(grid)); return; }
+      if (foot) touch(foot, ctx.base);
+    };
+    P.blob = (c, r, col, opt) => {   // an ellipsoid; opt.floor flattens it below that height
+      opt = opt || {}; const fl = opt.floor;
+      P.surf((u, v) => {
+        const a = u * Math.PI * 2, b = v * Math.PI, sb = Math.sin(b); let z = c[2] - Math.cos(b) * r[2];
+        if (fl !== undefined && z < fl) z = fl;
+        return [c[0] + Math.cos(a) * sb * r[0], c[1] + Math.sin(a) * sb * r[1], z];
+      }, opt.nu || 14, opt.nv || 7, col, c, opt.foot);
+    };
+    P.basin = (outer, z0, z1, hole, prof, col, inCol) => {   // a slab with a basin sunk into it (sinks, baths, trays)
+      const hb = bbox(hole), lim = Math.min(hb.x1 - hb.x0, hb.y1 - hb.y0) / 2 * .85;
+      P.loft([outer.map(p => [p.x, p.y, z0]), outer.map(p => [p.x, p.y, z1])], col, {top: false});
+      if (!holedTop(ctx.solid, outer, hole, z1, col, W2)) miss(fin2(outer) && fin2(hole));
+      P.loft(prof.map(([d, z]) => { d = Math.min(d, lim); return (d > .01 ? (hole.ins ? hole.ins(d) : inset(hole, d)) : hole).map(p => [p.x, p.y, z]); }), inCol, {inside: true, foot: false});
+    };
+    P.glass = (pts, z0, z1) => { if (!prism(ctx.glass, pts.map(W2), z0, z1, C.glass)) miss(fin2(pts) && isFinite(z0) && isFinite(z1)); };
+    P.disc = (cx, cy, r, z, col, ry) => { if (!flat(ctx.solid, ellipse(cx, cy, r, ry || r, P.seg(16)).map(W2), z, col)) miss([cx, cy, r, z].every(isFinite)); };
+    P.child = (dx, dy, deg) => { const a = (deg || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return makeKit(ctx, p => toItem({x: dx + p.x * c - p.y * s, y: dy + p.x * s + p.y * c})); };
+    P.map = fn => makeKit(ctx, p => toItem(fn(p)));
+    P.only = pts => { ctx.foot.length = 0; ctx.foot.push(pts.map(toItem)); ctx.locked = true; };
+    P.pad = (pts, alpha) => { ctx.pad = {pts: pts.map(toItem), alpha}; };
+    P.noPad = () => { ctx.pad = false; };
+    return P;
+  }
+  const ROUND = {rtable: 1, spiral: 1, beanbag: 1};
+  /* after an object is built: contact shadows where it meets its floor, and a faint pad under it */
+  function finishItem(ctx, it) {
+    const z = ctx.base > 0 ? ctx.base + .3 : .95;
+    const small = ctx.q < .6 ? 60 : .3;   // with many objects, legs and castors leave no shadow of their own; the pad stays
+    const fp = ctx.foot.map(pts => ({pts, b: bbox(pts), a: Math.abs(area2(pts))})).filter(f => f.a > small).sort((p, q) => q.a - p.a), kept = [];
+    for (const f of fp) { if (kept.some(k => f.b.x0 >= k.b.x0 - 1 && f.b.x1 <= k.b.x1 + 1 && f.b.y0 >= k.b.y0 - 1 && f.b.y1 <= k.b.y1 + 1)) continue; kept.push(f); }
+    for (const f of kept) softShadow(ctx.shade, f.pts.map(ctx.xf), clamp(Math.sqrt(f.a) * .3, 2.5, 11), .3, z, true, ctx.q);
+    if (ctx.pad === false) return;
+    const w = +it.w, h = +it.h, big = kept.length ? kept[0].a : 0;
+    if (!ctx.pad && !(ctx.foot.length && big < .55 * w * h)) return;
+    const pts = ctx.pad ? ctx.pad.pts : ROUND[it.type] ? ellipse(0, 0, w * .45, h * .45, 20) : rrect(-w * .46, -h * .46, w * .46, h * .46, Math.min(w, h) * .12, 3);
+    softShadow(ctx.shade, pts.map(ctx.xf), clamp(Math.min(w, h) * .12, 6, 18), ctx.pad ? ctx.pad.alpha : .11, z - .05, true, ctx.q);
+  }
+
+  /* ---------- shared pieces ---------- */
+  function pull(P, a, b, r) {   // a bar handle from a to b on a front face (y), standing proud of it
+    const off = 2.4, rr = r || .6, A = [a[0], a[1] + off, a[2]], B = [b[0], b[1] + off, b[2]];
+    P.tube(A, B, rr, C.handle, {seg: 8});
+    if (P.fine) for (const [p, q] of [[a, A], [b, B]]) P.tube(p, q, rr * .7, C.handle, {seg: 6});
+  }
+  function sqLeg(P, x, y, s0, s1, z1, col) {   // a square leg, s0 wide at the floor and s1 at the top
+    P.loft([rect(x - s0 / 2, y - s0 / 2, x + s0 / 2, y + s0 / 2).map(p => [p.x, p.y, 0]), rect(x - s1 / 2, y - s1 / 2, x + s1 / 2, y + s1 / 2).map(p => [p.x, p.y, z1])], col);
+  }
+  function faucet(P, x, y, z, reach, k) {   // a deck tap: base, riser and a spout arching over `reach` toward +y
+    k = k || 1; const rise = 22 * k, r = 1.15 * k, R = Math.max(2.5 * k, reach / 2), zc = z + rise, pts = [[x, y, z + 1.5], [x, y, zc]];
+    for (let i = 1; i <= 6; i++) { const a = Math.PI - i / 6 * Math.PI; pts.push([x, y + R + Math.cos(a) * R, zc + Math.sin(a) * R]); }
+    pts.push([x, y + 2 * R, zc - 3 * k]);
+    P.tube([x, y, z], [x, y, z + 2], 2.6 * k, C.chrome, {seg: 14});
+    P.path(pts, r, C.chrome, {seg: 10, side: [1, 0, 0]});
+    P.tube([x + 1.5 * k, y, z + rise * .45], [x + 6 * k, y - 1.5 * k, z + rise * .45 + 2 * k], .55 * k, C.chrome, {seg: 6});
+  }
+  /* base units: recessed plinth, carcass, drawer and door fronts with bar pulls, and a worktop.
+   * o.cut keeps the carcass below o.cut.z inside a box, where a basin sits */
+  function cabinet(P, w, h, o) {
+    o = o || {};
+    const top = o.top || 90, ct = o.ct || 4, body = top - ct, kick = o.kick === undefined ? 10 : o.kick, fy = h / 2 - 2.5, back = fy - 1.9, g = .3;
+    const box = (x0, y0, x1, y1, z0, z1, col) => { if (x1 - x0 > .3 && y1 - y0 > .3 && z1 - z0 > .3) P(rect(x0, y0, x1, y1), z0, z1, col); };
+    box(-w / 2 + .5, -h / 2, w / 2 - .5, back - 6, 0, kick, C.kick);
+    const c = o.cut;
+    if (!c) box(-w / 2, -h / 2, w / 2, back, kick, body, C.cab);
+    else {
+      box(-w / 2, -h / 2, w / 2, back, kick, c.z, C.cab);
+      box(-w / 2, -h / 2, c.x0, back, c.z, body, C.cab); box(c.x1, -h / 2, w / 2, back, c.z, body, C.cab);
+      box(c.x0, -h / 2, c.x1, c.y0, c.z, body, C.cab); box(c.x0, c.y1, c.x1, back, c.z, body, C.cab);
+      if (c.mid) box(c.mid[0], c.y0, c.mid[1], c.y1, c.z, body, C.cab);
+    }
+    const nm = Math.max(1, Math.round(w / (o.mod || 60))), mw = w / nm, dz = o.drawer === false ? 0 : 15;
+    for (let i = 0; i < nm; i++) {
+      const x0 = -w / 2 + i * mw + g, x1 = -w / 2 + (i + 1) * mw - g, xc = (x0 + x1) / 2, L = Math.min((x1 - x0) * .45, 22);
+      let zt = body - g;
+      if (dz) { P.slab(rect(x0, back, x1, fy), zt - dz + g, zt, C.front, .35); pull(P, [xc - L / 2, fy, zt - dz / 2], [xc + L / 2, fy, zt - dz / 2]); zt -= dz; }
+      const z0 = kick + g, z1 = zt - g;
+      if (o.pair && x1 - x0 > 45) {
+        P.slab(rect(x0, back, xc - g, fy), z0, z1, C.front, .35); P.slab(rect(xc + g, back, x1, fy), z0, z1, C.front, .35);
+        for (const s of [-1, 1]) pull(P, [xc + s * 3.5, fy, z1 - 16], [xc + s * 3.5, fy, z1 - 5]);
+      } else { P.slab(rect(x0, back, x1, fy), z0, z1, C.front, .35); pull(P, [xc - L / 2, fy, z1 - 5], [xc + L / 2, fy, z1 - 5]); }
+    }
+    if (!o.noTop) P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), body, top, C.counterTop, .5);
+  }
+  /* a dining chair, centred, back toward -y; seat about 47 cm up */
+  function diningChair(P, cw, cd) {
+    const x = cw / 2 - 2.6, yb = -cd / 2 + 2.6, yf = cd / 2 - 2.6, seat = 43, top = 89, lean = 5, at = z => yb - lean * (z - seat) / (top - seat);
+    for (const s of [-1, 1]) {
+      P.tube([s * x, yf, 0], [s * x, yf, seat], [1.25, 1.65], C.woodDark, {seg: 8});
+      P.tube([s * x, yb - 1.2, 0], [s * x, yb, seat], [1.25, 1.65], C.woodDark, {seg: 8});
+      P.tube([s * x, yb, seat], [s * x, at(top), top], [1.65, 1.35], C.woodDark, {seg: 8});
+    }
+    P.slab(rrect(-cw / 2, -cd / 2 + 1, cw / 2, cd / 2, 3, P.cs), seat, seat + 2.8, C.wood, .9, {rb: .5});
+    P.slab(rrect(-cw / 2 + 1.6, -cd / 2 + 3.2, cw / 2 - 1.6, cd / 2 - 1.2, 4, P.cs), seat + 2.8, seat + 4.8, C.pad, 1.4, {dome: .5});
+    const z0 = 64, z1 = top - 1, y0 = at(z0);
+    P.slab(rrect(-x - .6, y0 - 1.2, x + .6, y0 + 1.2, 1, P.cs), z0, z1, C.wood, 1, {rb: .8, lean: at(z1) - y0});
+    P.tube([-x, at(50), 50], [x, at(50), 50], .9, C.woodDark, {seg: 6});
+  }
+  /* an office chair, centred, back toward -y: five-star base on castors, gas lift, padded seat and back, armrests */
+  function officeChair(P, cw, cd) {
+    const R = Math.min(29, Math.max(cw, cd) * .6);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5 + .25) * Math.PI * 2, ex = Math.cos(a) * R, ey = Math.sin(a) * R;
+      P.tube([0, 0, 10], [ex * .97, ey * .97, 7.5], [2.4, 1.4], C.dark, {seg: 8});
+      if (P.fine) P.tube([ex - Math.sin(a) * 1.6, ey + Math.cos(a) * 1.6, 3.2], [ex + Math.sin(a) * 1.6, ey - Math.cos(a) * 1.6, 3.2], 3.1, C.ink, {seg: 10, foot: ellipse(ex, ey, 2.5, 2.5, 8)});
+      else P(ellipse(ex, ey, 2.5, 2.5, 6), 0, 6, C.ink);
+      P.tube([ex, ey, 6], [ex, ey, 8], .8, C.dark, {seg: 6});
+    }
+    P.tube([0, 0, 8], [0, 0, 26], [3.4, 3], C.dark, {seg: 14});
+    P.tube([0, 0, 26], [0, 0, 43], 1.7, C.chrome, {seg: 10});
+    P.slab(rrect(-11, -11, 11, 11, 3, P.cs), 41.5, 44, C.dark, .6);
+    P.slab(rrect(-cw / 2, -cd / 2 + 2, cw / 2, cd / 2, 7, P.cs), 44, 50, C.chair, 2.8, {rb: 1.5, dome: .7});
+    P.path([[0, -6, 43], [0, -cd / 2, 45], [0, -cd / 2 - 3, 52], [0, -cd / 2 - 3.5, 62]], 1.8, C.dark, {seg: 8, side: [1, 0, 0]});
+    P.slab(rrect(-cw / 2 + 2, -cd / 2 - 5.5, cw / 2 - 2, -cd / 2 - .5, 5, P.cs), 54, 97, C.chair, 2.4, {rb: 2.4, lean: -5});
+    for (const s of [-1, 1]) {
+      const x = s * (cw / 2 - 1.5);
+      P.tube([x, -3, 45], [x, -3, 64.5], 1.1, C.dark, {seg: 8});
+      P.slab(rrect(x - 2.6, -13, x + 2.6, 8, 2.4, P.cs), 64, 67, C.ink, 1.1, {rb: .6});
+    }
+  }
+
   /* ---------- people, for scale ----------
    * Built standing up in their own coordinates (facing +y, the feet's direction), then fitted to the
-   * object's footprint in the plan. Proportions are fractions of the person's height (H). */
+   * object's footprint in the plan. Proportions are fractions of the person's height (H). Each part
+   * carries its extent (x0..z1), which is what fits it to the plan. */
   const BODY = {
     male: {H: 175, sh: 19, hip: 16, armW: 8.5, armD: 9.5, legW: 13, legD: 14.5, chD: 23, longHair: false},
     female: {H: 163, sh: 16.5, hip: 17, armW: 7.5, armD: 8.5, legW: 12.5, legD: 14, chD: 21, longHair: true},
@@ -125,47 +530,46 @@
   function personParts(pose, style, height) {
     const B = BODY[style] || BODY.male, H = clamp(+height || B.H, 50, 250), k = H / B.H, out = [];
     const sh = B.sh * k, hip = B.hip * k, aw = B.armW * k, ad = B.armD * k, lw = B.legW * k, ld = B.legD * k, cd = B.chD * k, lx = hip * .52;
-    const box = (x0, x1, y0, y1, z0, z1, c) => out.push({x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: Math.min(y0, y1), y1: Math.max(y0, y1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), c});
-    const ell = (cx, cy, rx, ry, z0, z1, c) => out.push({e: 1, x0: cx - rx, x1: cx + rx, y0: cy - ry, y1: cy + ry, z0, z1, c});
-    const limb = (x0, x1, ya, za, yb, zb, d, c, n = 6) => {   // a slanted limb, as a short stack of boxes
-      for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, y = ya + (yb - ya) * (t0 + t1) / 2; box(x0, x1, y - d / 2, y + d / 2, za + (zb - za) * t0, za + (zb - za) * t1, c); }
+    const add = (q, pts) => {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+      out.push(Object.assign(q, {x0, x1, y0, y1, z0, z1}));
     };
+    const blob = (c, r, col) => add({k: 'blob', c, r, col}, [[c[0] - r[0], c[1] - r[1], c[2] - r[2]], [c[0] + r[0], c[1] + r[1], c[2] + r[2]]]);
+    const limb = (a, b, ra, rb, col) => add({k: 'limb', a, b, ra, rb, col}, [].concat(...(capsuleRings(a, b, ra, rb, 8, 2, [1, 0, 0]) || [[a, b]])));
+    const slab = (x0, x1, y0, y1, z0, z1, col, r) => add({k: 'slab', r: r || 0, col}, [[Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)]]);
+    const tube = (a, b, r, col, seg) => { const t = unit3(sub3(b, a)) || [0, 0, 1], [u, v] = axisFrame(t); add({k: 'tube', a, b, r, col, seg}, [...circle3(a, u, v, r, r, 12), ...circle3(b, u, v, r, r, 12)]); };
     const both = fn => { fn(-1); fn(1); };
-    const head = (cy, zn) => {   // zn: top of the shoulders
-      const zh = zn + .05 * H;
-      ell(0, cy - .004 * H, .034 * H, .034 * H, zn - .01 * H, zh + .01 * H, C.skin);
-      ell(0, cy + .006 * H, .05 * H, .058 * H, zh, zh + .1 * H, C.skin);
-      box(-.008 * H, .008 * H, cy + .058 * H, cy + .07 * H, zh + .035 * H, zh + .058 * H, C.skin);   // nose: shows which way they face
-      ell(0, cy, .053 * H, .061 * H, zh + .072 * H, zh + .11 * H, C.hair);
-      ell(0, cy - .004 * H, .04 * H, .047 * H, zh + .11 * H, zh + .13 * H, C.hair);
-      if (B.longHair) ell(0, cy - .038 * H, .052 * H, .03 * H, zn - .045 * H, zh + .1 * H, C.hair);
+    const shoe = (cx, y0, y1, z) => slab(cx - lw * .4, cx + lw * .4, y0, y1, z, z + .041 * H, C.shoes, lw * .36);
+    const head = (cy, zn) => {   // zn: top of the shoulders; the head reaches zn + .182 H
+      limb([0, cy - .004 * H, zn - .025 * H], [0, cy, zn + .07 * H], [.03 * H, .032 * H], [.029 * H, .031 * H], C.skin);
+      blob([0, cy + .006 * H, zn + .114 * H], [.05 * H, .06 * H, .064 * H], C.skin);
+      blob([0, cy + .066 * H, zn + .088 * H], [.008 * H, .012 * H, .013 * H], C.skin);   // nose: shows which way they face
+      blob([0, cy - .006 * H, zn + .128 * H], [.055 * H, .064 * H, .054 * H], C.hair);
+      if (B.longHair) blob([0, cy - .03 * H, zn + .07 * H], [.05 * H, .028 * H, .09 * H], C.hair);
     };
-    const torso = (cy, zb) => {   // zb: crotch
-      box(-hip, hip, cy - cd * .45, cy + cd * .42, zb - .01 * H, zb + .09 * H, C.pants);
-      box(-sh * .84, sh * .84, cy - cd * .44, cy + cd * .44, zb + .09 * H, zb + .17 * H, C.shirt);
-      box(-sh * .96, sh * .96, cy - cd * .5, cy + cd * .5, zb + .17 * H, zb + .32 * H, C.shirt);
-      box(-sh, sh, cy - cd * .42, cy + cd * .38, zb + .32 * H, zb + .348 * H, C.shirt);
+    const torso = (cy, zb) => {   // zb: crotch. Rings: height, half width, half depth, forward offset
+      const rings = [[zb - .012 * H, hip * .98, cd * .4, -cd * .02], [zb + .05 * H, hip, cd * .43, -cd * .02], [zb + .09 * H, hip * .96, cd * .42, -cd * .02], [zb + .09 * H, hip * .96, cd * .42, -cd * .02],
+        [zb + .17 * H, sh * .84, cd * .42, 0], [zb + .26 * H, sh * .97, cd * .49, 0], [zb + .315 * H, sh, cd * .47, -cd * .02], [zb + .338 * H, sh * .93, cd * .4, -cd * .03], [zb + .348 * H, sh * .6, cd * .25, -cd * .03]];
+      const pts = []; for (const [z, hw, hd, oy] of rings) pts.push([-hw, cy + oy - hd, z], [hw, cy + oy + hd, z]);
+      add({k: 'torso', cy, rings, cols: [C.pants, C.pants, C.pants, C.shirt, C.shirt, C.shirt, C.shirt, C.shirt]}, pts);
       return zb + .348 * H;
     };
-    if (pose === 'standing') {
+    const arm = (s, sh0, el, wr) => {   // shoulder, elbow and wrist points; sleeves to the wrist, then a hand
+      limb(sh0, el, [aw * .5, ad * .5], [aw * .43, ad * .45], C.shirt);
+      limb(el, wr, [aw * .43, ad * .45], [aw * .36, ad * .38], C.shirt);
+      const d = unit3(sub3(wr, el)) || [0, 0, -1];
+      blob([wr[0] + d[0] * .04 * H, wr[1] + d[1] * .04 * H, wr[2] + d[2] * .04 * H], [aw * .36, ad * .34, .045 * H], C.skin);
+    };
+    if (pose === 'standing' || pose === 'walking') {
+      const walk = pose === 'walking';
       both(s => {
-        const cx = s * lx;
-        box(cx - lw * .4, cx + lw * .4, -.03 * H, .12 * H, 0, .039 * H, C.shoes);
-        box(cx - lw * .41, cx + lw * .41, -ld * .42, ld * .42, .039 * H, .285 * H, C.pants);
-        box(cx - lw / 2, cx + lw / 2, -ld / 2, ld / 2, .285 * H, .47 * H, C.pants);
-        box(s * sh, s * (sh + aw), -ad / 2, ad / 2, .63 * H, .813 * H, C.shirt);
-        box(s * (sh + aw * .05), s * (sh + aw * .95), -ad * .45, ad * .45, .485 * H, .63 * H, C.shirt);
-        box(s * (sh + aw * .1), s * (sh + aw * .9), -ad * .4 + .01 * H, ad * .4 + .01 * H, .4 * H, .485 * H, C.skin);
-      });
-      head(0, torso(0, .47 * H));
-    } else if (pose === 'walking') {
-      both(s => {   // left leg forward, right arm forward
-        const cx = s * lx, ya = s < 0 ? .12 * H : -.11 * H;
-        limb(cx - lw * .45, cx + lw * .45, 0, .47 * H, ya, .039 * H, ld * .9, C.pants);
-        box(cx - lw * .4, cx + lw * .4, ya - .035 * H, ya + .115 * H, 0, .039 * H, C.shoes);
-        const yh = s < 0 ? -.09 * H : .1 * H;
-        limb(s * sh, s * (sh + aw), 0, .8 * H, yh, .485 * H, ad, C.shirt, 5);
-        box(s * (sh + aw * .1), s * (sh + aw * .9), yh - ad * .4, yh + ad * .4, .4 * H, .485 * H, C.skin);
+        const cx = s * lx, ya = walk ? (s < 0 ? .12 * H : -.11 * H) : 0, yk = ya * .5;
+        limb([cx, 0, .47 * H], [cx, yk, .265 * H], [lw * .5, ld * .5], [lw * .43, ld * .44], C.pants);
+        limb([cx, yk, .265 * H], [cx, ya, .055 * H], [lw * .42, ld * .43], [lw * .35, ld * .37], C.pants);
+        shoe(cx, ya - (walk ? .035 : .03) * H, ya + (walk ? .115 : .12) * H, 0);
+        const x = s * (sh + aw / 2), yh = walk ? (s < 0 ? -.09 * H : .1 * H) : .012 * H;
+        arm(s, [x, 0, .8 * H], [s * (sh + aw * .42), yh * .45, .635 * H], [s * (sh + aw * .3), yh, .49 * H]);
       });
       head(0, torso(0, .47 * H));
     } else {   // sitting, on a chair or in a wheelchair
@@ -173,31 +577,28 @@
       const knee = .215 * H, zk = Math.max(zs + .03 * H, zf + .27 * H);
       both(s => {
         const cx = s * lx;
-        box(cx - lw / 2, cx + lw / 2, -.1 * H, knee, zs, zs + .085 * H, C.pants);
-        box(cx - lw * .41, cx + lw * .41, knee - .075 * H, knee, zf + .039 * H, zk, C.pants);
-        box(cx - lw * .4, cx + lw * .4, knee - .09 * H, knee + .06 * H, zf, zf + .039 * H, C.shoes);
+        limb([cx, -.07 * H, zs + .045 * H], [cx, knee - .035 * H, zs + .045 * H], [lw * .5, .045 * H], [lw * .43, .042 * H], C.pants);
+        limb([cx, knee - .04 * H, zk], [cx, knee - .04 * H, zf + .055 * H], [lw * .42, ld * .42], [lw * .35, ld * .37], C.pants);
+        shoe(cx, knee - .09 * H, knee + .06 * H, zf);
       });
       const zt = torso(cy, zs + .01 * H), za = zs + .01 * H;
-      both(s => {
-        box(s * sh, s * (sh + aw), cy - ad / 2, cy + ad / 2, za + .17 * H, zt - .005 * H, C.shirt);
-        box(s * sh * .8, s * (sh * .8 + aw * .9), cy - ad / 2, .12 * H, za + .12 * H, za + .17 * H, C.shirt);
-        box(s * sh * .8, s * (sh * .8 + aw * .8), .12 * H, .17 * H, za + .115 * H, za + .165 * H, C.skin);
-      });
+      both(s => { const x = s * (sh + aw / 2); arm(s, [x, cy, zt - .02 * H], [x * .97, cy + .012 * H, za + .165 * H], [x * .9, .13 * H, za + .15 * H]); });
       head(cy + .01 * H, zt);
-      if (wc) {   // the chair: seat, back, armrests, big wheels, casters and footrests
+      if (wc) {   // the chair: seat, back, push handles, armrests, big wheels, casters and footrests
         const sx = hip + 4, back = cy - cd / 2 - 2, front = .17 * H, wr = 30, wy = back + 24, foot0 = knee - .1 * H, foot1 = knee + .07 * H;
-        box(-sx, sx, back, front, zs - 5, zs, C.chair);
-        box(-sx, sx, back - 3, back, zs - 5, zs + 40, C.chair);
+        slab(-sx, sx, back, front, zs - 5, zs, C.chair, 1.5);
+        slab(-sx, sx, back - 3, back, zs - 5, zs + 40, C.chair, 1);
         both(s => {
-          box(s * (sx - 2), s * (sx + 1), back - 11, back - 3, zs + 37, zs + 40, C.chair);
-          box(s * sx, s * (sx + 3), back, front - 8, zs + 20, zs + 23, C.chair);
-          box(s * sx, s * (sx + 3), front - 12, front - 9, zs, zs + 20, C.steel);
-          const n = 10, x0 = s * (sx + 3.5), x1 = s * (sx + 6.5);
-          for (let i = 0; i < n; i++) { const z0 = 2 * wr * i / n, z1 = 2 * wr * (i + 1) / n, zm = (z0 + z1) / 2 - wr, hc = Math.sqrt(Math.max(0, wr * wr - zm * zm)); box(x0, x1, wy - hc, wy + hc, z0, z1, C.ink); }
-          box(s * (sx + 7.5), s * (sx + 8.5), wy - 2, wy + 2, wr - 1, wr + 1, C.steel);
-          for (let i = 0; i < 4; i++) { const r = 7, z0 = 2 * r * i / 4, z1 = 2 * r * (i + 1) / 4, zm = (z0 + z1) / 2 - r, hc = Math.sqrt(r * r - zm * zm); box(s * (sx - 4), s * (sx - 1), front + 4 - hc, front + 4 + hc, z0, z1, C.ink); }
-          limb(s * (sx - 4), s * (sx - 1), front, zs - 5, foot0 + 2, zf, 3, C.steel, 4);
-          box(s * 1.5, s * (sx - 2), foot0, foot1, zf - 3, zf, C.chair);
+          tube([s * (sx - 1), back - 2, zs + 38], [s * (sx - 1), back - 11, zs + 40], 1.4, C.chair, 8);
+          slab(s * sx, s * (sx + 3), back, front - 8, zs + 20, zs + 23, C.chair, 1);
+          tube([s * (sx + 1.5), front - 10.5, zs], [s * (sx + 1.5), front - 10.5, zs + 20], 1.2, C.steel, 8);
+          tube([s * (sx + 3.5), wy, wr], [s * (sx + 6.5), wy, wr], wr, C.ink, 26);
+          tube([s * (sx + 3.3), wy, wr], [s * (sx + 6.7), wy, wr], wr - 4.5, C.steel, 24);
+          tube([s * (sx + 6.5), wy, wr], [s * (sx + 8.5), wy, wr], 3, C.steel, 10);
+          tube([s * (sx - 4), front + 4, 7], [s * (sx - 1), front + 4, 7], 7, C.ink, 14);
+          tube([s * (sx - 2.5), front + 4, 7], [s * (sx - 2.5), front - 1, zs - 5], 1, C.steel, 6);
+          tube([s * (sx - 2.5), front, zs - 5], [s * (sx - 2.5), foot0 + 2, zf], 1.2, C.steel, 6);
+          slab(s * 1.5, s * (sx - 2), foot0, foot1, zf - 3, zf, C.chair, .8);
         });
       }
     }
@@ -208,140 +609,435 @@
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const q of parts) { x0 = Math.min(x0, q.x0); x1 = Math.max(x1, q.x1); y0 = Math.min(y0, q.y0); y1 = Math.max(y1, q.y1); }
     const kx = w / (x1 - x0), ky = h / (y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;   // fit to the footprint drawn in the plan
-    const X = x => (x - cx) * kx, Y = y => (y - cy) * ky;
+    const Q = P.map(p => ({x: (p.x - cx) * kx, y: (p.y - cy) * ky}));
     for (const q of parts) {
-      if (q.e) P(ellipse(X((q.x0 + q.x1) / 2), Y((q.y0 + q.y1) / 2), (q.x1 - q.x0) / 2 * kx, (q.y1 - q.y0) / 2 * ky, 12), q.z0, q.z1, q.c);
-      else P(rect(X(q.x0), Y(q.y0), X(q.x1), Y(q.y1)), q.z0, q.z1, q.c);
+      if (q.k === 'blob') Q.blob(q.c, q.r, q.col, q.r[2] > 5 ? {nu: 18, nv: 10} : {nu: 12, nv: 6});
+      else if (q.k === 'limb') Q.limb(q.a, q.b, q.ra, q.rb, q.col, [1, 0, 0]);
+      else if (q.k === 'tube') Q.tube(q.a, q.b, q.r, q.col, {seg: q.seg});
+      else if (q.k === 'slab') Q.slab(rrect(q.x0, q.y0, q.x1, q.y1, q.r, P.cs), q.z0, q.z1, q.col, Math.min(q.r * .6, (q.z1 - q.z0) * .5));
+      else if (q.k === 'torso') Q.loft(q.rings.map(([z, hw, hd, oy]) => rrect(-hw, q.cy + oy - hd, hw, q.cy + oy + hd, Math.min(hw, hd) * .85, P.cs).map(p => [p.x, p.y, z])), q.cols[0], {bands: q.cols, topCol: C.shirt, bottom: true});
+    }
+    P.pad(ellipse(0, 0, w * .34, h * .34, 16), .12);
+  }
+
+  /* ---------- sofas and beds ---------- */
+  function sofa(P, w, h, seats) {   // seat 45 cm up, arms 63, back 82 (typical sizes)
+    const lh = 12, b = clamp(Math.min(h * .3, 25) * .72, 11, 19), a = clamp(Math.min(w * .13, 22) * .85, 9, 20), seat = 45, armH = 63, backH = 82;
+    const sx0 = -w / 2 + a, sx1 = w / 2 - a, sy0 = -h / 2 + b;
+    const legs = [[-w / 2 + 5, -h / 2 + 5], [w / 2 - 5, -h / 2 + 5], [-w / 2 + 5, h / 2 - 5], [w / 2 - 5, h / 2 - 5]];
+    if (w > 190) legs.push([0, -h / 2 + 5], [0, h / 2 - 5]);
+    for (const [x, y] of legs) P.tube([x, y, 0], [x, y, lh + 1], [1.2, 1.9], C.legs, {seg: 8});
+    P.slab(rrect(sx0 - 1, sy0 - 1, sx1 + 1, h / 2 - .5, 3, P.cs), lh, 34, C.fabric, 2.5, {rb: 2});
+    for (const s of [-1, 1]) {
+      const x0 = s < 0 ? -w / 2 : sx1 - .5, x1 = s < 0 ? sx0 + .5 : w / 2;
+      P.slab(rrect(x0, -h / 2 + 1, x1, h / 2, Math.min(4.5, a * .4), P.cs), lh, armH, C.fabric, Math.min(a * .48, 9), {rb: 2.5});
+    }
+    P.slab(rrect(-w / 2 + .5, -h / 2, w / 2 - .5, sy0 + 1, 4, P.cs), lh, backH - 6, C.fabric, Math.min(b * .45, 7), {rb: 2.5});
+    const iw = sx1 - sx0, n = seats || (iw > 150 ? 3 : iw > 90 ? 2 : 1), cw = iw / n, bc = clamp(h * .19, 12, 18);
+    for (let i = 0; i < n; i++) {
+      const x0 = sx0 + i * cw + .4, x1 = x0 + cw - .8;
+      P.slab(rrect(x0, sy0 + bc - 4, x1, h / 2 - .5, 5, P.cs), 33, seat, C.cushion, 4.5, {rb: 2.5, dome: 1.2});
+      P.slab(rrect(x0, sy0, x1, sy0 + bc, 5, P.cs), seat - 2, backH, C.cushion, 6.5, {rb: 2.5, dome: 1.4, lean: -6});
     }
   }
+
   const ITEM = {
     standing(P, w, h, it) { person(P, w, h, it, 'standing'); },
     walking(P, w, h, it) { person(P, w, h, it, 'walking'); },
     sitting(P, w, h, it) { person(P, w, h, it, 'sitting'); },
     wheelchair(P, w, h, it) { person(P, w, h, it, 'wheelchair'); },
-    stairs(P, w, h, it, H) {
-      const n = clamp(Math.round(it.steps || h / 25), 2, 60), st = h / n, rise = H / n;
-      for (let i = 0; i < n; i++) P(rect(-w / 2, h / 2 - (i + 1) * st, w / 2, h / 2 - i * st), 0, (i + 1) * rise, C.stone);
-    },
-    spiral(P, w, h, it, H) {
-      const r = Math.min(w, h) / 2, n = 12, rise = H / (n + 1);
-      P(ellipse(0, 0, r * .09, r * .09, 12), 0, H, C.dark);
-      for (let k = 0; k < n; k++) {
-        const a0 = (-90 + k * 25) * Math.PI / 180, a1 = (-90 + (k + 1) * 25) * Math.PI / 180, pts = [{x: 0, y: 0}];
-        for (let j = 0; j <= 4; j++) { const a = a0 + (a1 - a0) * j / 4; pts.push({x: Math.cos(a) * r, y: Math.sin(a) * r}); }
-        P(pts, (k + 1) * rise - 4, (k + 1) * rise, C.stone);
+    stairs(P, w, h, it, H) {   // light risers, wooden treads with a nosing, and a handrail on balusters
+      const n = clamp(Math.round(it.steps || h / 25), 2, 60), st = h / n, rise = H / n, tt = Math.min(3, rise * .22), nose = Math.min(2.5, st * .12);
+      for (let i = 0; i < n; i++) {
+        const y0 = h / 2 - (i + 1) * st, y1 = h / 2 - i * st, top = (i + 1) * rise;
+        P(rect(-w / 2, y0, w / 2, y1), 0, top - tt, C.riser);
+        P.slab(rect(-w / 2, y0, w / 2, i ? y1 + nose : y1), top - tt, top, C.tread, .6);
       }
+      const rail = 88;
+      if (w >= 50) for (const sx of w >= 140 ? [-1, 1] : [1]) {
+        const x = sx * (w / 2 - 4), last = Math.min(n - 1, Math.floor((H - rail - 4) / rise) - 1);
+        if (last < 1) break;
+        for (let i = 0; i <= last; i++) {
+          const y = h / 2 - (i + .5) * st, z = (i + 1) * rise, post = i === 0 || i === last;
+          if (post || P.fine) P.tube([x, y, z], [x, y, z + rail], post ? 2 : .8, post ? C.rail : C.dark, {seg: post ? 10 : 6});
+        }
+        P.tube([x, h / 2 - .5 * st + 3, rise + rail + 1.5 - 3 * rise / st], [x, h / 2 - (last + .5) * st, (last + 1) * rise + rail + 1.5], 2.4, C.rail, {seg: 10});
+      }
+      P.only(rect(-w / 2, -h / 2, w / 2, h / 2));
+    },
+    spiral(P, w, h, it, H) {   // a centre pole, wedge treads, a baluster at each tread and a rail winding up
+      const r = Math.min(w, h) / 2, n = 12, rise = H / (n + 1), rail = 88, step = 25;
+      P.tube([0, 0, 0], [0, 0, H], clamp(r * .07, 3, 7), C.dark, {seg: 16});
+      P(ellipse(0, 0, r * .22, r * .22, P.seg(20)), 0, 1.2, C.dark);
+      const at = (deg, rr, z) => { const a = deg * Math.PI / 180; return [Math.cos(a) * rr, Math.sin(a) * rr, z]; };
+      const rp = [];
+      for (let k = 0; k < n; k++) {
+        const a0 = -90 + k * step, a1 = a0 + step, z = (k + 1) * rise, pts = [{x: 0, y: 0}], m = Math.max(3, P.seg(5));
+        for (let j = 0; j <= m; j++) { const a = (a0 + (a1 - a0) * j / m) * Math.PI / 180; pts.push({x: Math.cos(a) * r, y: Math.sin(a) * r}); }
+        P(pts, z - 4, z, C.tread);
+        if (z + rail < H - 4) { P.tube(at(a0 + step / 2, r - 3, z), at(a0 + step / 2, r - 3, z + rail), .8, C.dark, {seg: 6}); for (let j = 0; j < 3; j++) rp.push(at(a0 + step * (j / 3 + 1 / 6), r - 3, z + rail + rise * (j / 3 - 1 / 3))); }
+      }
+      if (rp.length > 2) P.path(rp, 2.2, C.rail, {seg: 8, side: [0, 0, 1]});
     },
     column(P, w, h, it, H) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, H, C.ink); },
-    counter(P, w, h) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 86, C.counter); P(rect(-w / 2, -h / 2, w / 2, h / 2), 86, 90, C.counterTop); },
-    ksink(P, w, h) {
-      ITEM.counter(P, w, h);
-      const m = Math.min(6, w * .06), bw = (w - 3 * m) / 2, by = -h / 2 + m + 5, bh = h - 2 * m - 5;
-      P(rect(-w / 2 + m, by, -w / 2 + m + bw, by + bh), 90, 90.6, C.steel); P(rect(m / 2, by, m / 2 + bw, by + bh), 90, 90.6, C.steel);
+    counter(P, w, h) { cabinet(P, w, h); },
+    ksink(P, w, h) {   // two bowls sunk into the worktop, as in the plan, and a tap between them at the back
+      const top = 90, body = 86, m = Math.min(6, w * .06), bw = (w - 3 * m) / 2, by = -h / 2 + m + 5, bh = h - 2 * m - 5, d = 17.5;
+      const bowls = [[-w / 2 + m, -w / 2 + m + bw], [m / 2, m / 2 + bw]], edges = [-w / 2, 0, w / 2];
+      cabinet(P, w, h, {top, ct: 4, noTop: true, cut: {x0: bowls[0][0], x1: bowls[1][1], y0: by, y1: by + bh, z: top - d - 3, mid: [bowls[0][1], bowls[1][0]]}});
+      bowls.forEach(([x0, x1], i) => {
+        const hole = rrect(x0, by, x1, by + bh, 5.5, Math.max(2, P.steps + 1));
+        P.basin(rect(edges[i], -h / 2, edges[i + 1], h / 2), body, top, hole, [[0, top], [.5, top - 1], [1, top - d + 3], [2.6, top - d + .6], [4.2, top - d]], C.counterTop, C.steel);
+        P.disc((x0 + x1) / 2, by + bh / 2, 2.2, top - d + .06, C.dark);
+      });
+      faucet(P, 0, -h / 2 + m * .7 + 1.5, top, Math.max(8, by + bh * .45 - (-h / 2 + m * .7 + 1.5)));
     },
-    stove(P, w, h) {
-      P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 88, C.appliance); P(rect(-w / 2, -h / 2, w / 2, h / 2), 88, 91, C.dark);
-      const k = Math.min(w, h);
-      for (const [x, y, r] of [[-w / 4, -h / 2 + h * .3, k * .15], [w / 4, -h / 2 + h * .3, k * .11], [-w / 4, -h / 2 + h * .67, k * .11], [w / 4, -h / 2 + h * .67, k * .15]]) P(ellipse(x, y, r, r, 14), 91, 92, C.steel);
+    stove(P, w, h) {   // a freestanding range: oven door with a window, knobs, steel hob, burners and cast-iron grates
+      const fy = h / 2 - 1.6, top = 88, k = Math.min(w, h);
+      P(rect(-w / 2 + 1, -h / 2, w / 2 - 1, fy - 5), 0, 8, C.kick);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, fy, .8, P.cs), 8, top, C.appliance, .6);
+      P.slab(rrect(-w / 2 + .4, fy, w / 2 - .4, h / 2, .8, P.cs), 9, 71, C.appliance, .8, {rb: .5});
+      P(rect(-w / 2 + 8.5, h / 2 - .2, w / 2 - 8.5, h / 2 + .25), 27, 59, C.glassDark);
+      pull(P, [-w / 2 + 6.5, h / 2, 65.5], [w / 2 - 6.5, h / 2, 65.5], .85);
+      const nk = w >= 75 ? 6 : 4;
+      for (let i = 0; i < nk; i++) { const x = -w / 2 + w * (i + .5) / nk; P.tube([x, fy, 79.5], [x, fy + 2.6, 79.5], 2.1, C.dark, {seg: 12}); }
+      P.slab(rect(-w / 2, -h / 2 + 4, w / 2, h / 2), top, top + 1.8, C.steel, .5);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, -h / 2 + 4, .6, P.cs), top, top + 12, C.appliance, .8);
+      const zb = top + 1.8;
+      for (const [x, y, r] of [[-w / 4, -h / 2 + h * .3, k * .15], [w / 4, -h / 2 + h * .3, k * .11], [-w / 4, -h / 2 + h * .67, k * .11], [w / 4, -h / 2 + h * .67, k * .15]]) {
+        P.tube([x, y, zb], [x, y, zb + 1], r * .8, C.dark, {seg: 16}); P.tube([x, y, zb + 1], [x, y, zb + 2.2], r * .45, C.ink, {seg: 14});
+      }
+      const zg = zb + 2.4, gb = Math.max(.8, k * .018);
+      for (const s of [-1, 1]) {
+        const x0 = s < 0 ? -w / 2 + 1.5 : .8, x1 = s < 0 ? -.8 : w / 2 - 1.5, y0 = -h / 2 + 5.5, y1 = h / 2 - 1.5, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+        for (const q of [rect(x0, y0, x1, y0 + gb), rect(x0, y1 - gb, x1, y1), rect(x0, y0, x0 + gb, y1), rect(x1 - gb, y0, x1, y1), rect(xm - gb / 2, y0, xm + gb / 2, y1), rect(x0, ym - gb / 2, x1, ym + gb / 2)]) P(q, zg, zg + 1.2, C.ink);
+      }
     },
-    fridge(P, w, h) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 180, C.appliance); },
-    washer(P, w, h) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 85, C.appliance); },
-    toilet(P, w, h) { const th = h * .28, ry = (h - th) / 2; P(ellipse(0, -h / 2 + th + ry - 1, w * .42, ry, 18), 0, 40, C.porcelain); P(rect(-w / 2, -h / 2, w / 2, -h / 2 + th), 0, 78, C.porcelain); },
-    vanity(P, w, h) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 82, C.wood); P(ellipse(0, h * .08, Math.min(w * .36, 28), h * .3, 18), 82, 86, C.porcelain); },
-    bathtub(P, w, h) {
-      const m = Math.min(7, h * .1);
-      P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 10, C.porcelain);
-      P(rect(-w / 2, -h / 2, w / 2, -h / 2 + m), 10, 55, C.porcelain); P(rect(-w / 2, h / 2 - m, w / 2, h / 2), 10, 55, C.porcelain);
-      P(rect(-w / 2, -h / 2 + m, -w / 2 + m, h / 2 - m), 10, 55, C.porcelain); P(rect(w / 2 - m, -h / 2 + m, w / 2, h / 2 - m), 10, 55, C.porcelain);
+    fridge(P, w, h) {   // freezer drawer below, one door above (two, French style, when 80 cm or wider)
+      const H = 180, dy = h / 2 - 4.5, g = .35, zf = 66;
+      P(rect(-w / 2 + 3, -h / 2 + 3, w / 2 - 3, dy - 3), 0, 2, C.dark);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, dy, 1.5, P.cs), 2, H, C.cab, 1.5);
+      const door = (x0, x1, z0, z1) => P.slab(rrect(x0 + g, dy, x1 - g, h / 2, 1.2, P.cs), z0 + g, z1 - g, C.appliance, 1.5, {rb: 1});
+      door(-w / 2, w / 2, 2, zf); pull(P, [-w * .3, h / 2, zf - 7], [w * .3, h / 2, zf - 7], .8);
+      if (w >= 80) { door(-w / 2, 0, zf, H); door(0, w / 2, zf, H); for (const s of [-1, 1]) pull(P, [s * 3.5, h / 2, zf + 30], [s * 3.5, h / 2, zf + 75], .8); }
+      else { door(-w / 2, w / 2, zf, H); pull(P, [w / 2 - 5.5, h / 2, zf + 30], [w / 2 - 5.5, h / 2, zf + 75], .8); }
     },
-    shower(P, w, h) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 6, C.porcelain); },
-    bed(P, w, h) {
-      P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 30, C.fabric); P(rect(-w / 2 + 2, -h / 2 + 6, w / 2 - 2, h / 2 - 2), 30, 52, C.linen);
-      P(rect(-w / 2, -h / 2, w / 2, -h / 2 + 6), 0, 100, C.wood);
-      const m = Math.min(8, w * .06), ph = Math.min(40, h * .17), py = -h / 2 + 6 + m * .6;
-      if (w >= 110) { const pw = (w - 3 * m) / 2; P(rect(-w / 2 + m, py, -w / 2 + m + pw, py + ph), 52, 62, C.pillow); P(rect(m / 2, py, m / 2 + pw, py + ph), 52, 62, C.pillow); }
-      else P(rect(-w / 2 + m, py, w / 2 - m, py + ph), 52, 62, C.pillow);
+    washer(P, w, h) {   // a front loader: control strip with display and dial, porthole door
+      const H = 85, fy = h / 2 - .5, r = Math.min(w, H) * .3, zc = 42;
+      P(rect(-w / 2 + 3, -h / 2 + 3, w / 2 - 3, fy - 3), 0, 1.5, C.dark);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, fy, 1.5, P.cs), 1.5, H, C.appliance, 1.2);
+      P(rect(-w * .02, fy - .2, w * .3, fy + .3), 75, 80.5, C.ink);
+      P.tube([-w * .27, fy, 78], [-w * .27, fy + 2.4, 78], 3.4, C.steel, {seg: 16});
+      P.tube([0, fy - .1, zc], [0, fy + 2.4, zc], r, C.chrome, {seg: 28});
+      P.tube([0, fy + 2.2, zc], [0, fy + 3.2, zc], r * .74, C.glassDark, {seg: 24});
+      P.slab(rect(r * .74, fy + 2.4, r * .97, fy + 4), zc - 4, zc + 4, C.steel, .4);
     },
-    sofa(P, w, h) {
-      const b = Math.min(h * .3, 25), a = Math.min(w * .13, 22);
-      P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 40, C.fabric); P(rect(-w / 2, -h / 2, w / 2, -h / 2 + b), 40, 80, C.fabric);
-      P(rect(-w / 2, -h / 2 + b, -w / 2 + a, h / 2), 40, 60, C.fabric); P(rect(w / 2 - a, -h / 2 + b, w / 2, h / 2), 40, 60, C.fabric);
-      P(rect(-w / 2 + a, -h / 2 + b, w / 2 - a, h / 2 - 2), 40, 46, C.cushion);
+    toilet(P, w, h) {   // tank with lid and flush button, a bowl on a tapering foot, seat and closed lid
+      const th = h * .28, ry = (h - th) / 2, cy = -h / 2 + th + ry - 1, rx = w * .42, tw = Math.min(w, 46), ty1 = -h / 2 + th;
+      P.slab(rrect(-tw / 2 + .5, -h / 2, tw / 2 - .5, ty1, 3, P.cs), 37, 76, C.porcelain, 2.5, {rb: 2});
+      P.slab(rrect(-tw / 2, -h / 2, tw / 2, ty1 + .8, 3, P.cs), 76, 79, C.porcelain, 1.2, {rb: .6});
+      P.tube([0, (-h / 2 + ty1) / 2, 79], [0, (-h / 2 + ty1) / 2, 79.7], 2.2, C.chrome, {seg: 14});
+      P.lathe([[.5, 0], [.52, 12], [.6, 24], [.78, 31], [.94, 36], [1, 39]].map(([q, z]) => [q * rx, z]), C.porcelain, {cx: 0, cy, ry: ry / rx, seg: 24});
+      P.slab(ellipse(0, cy + .4, rx * 1.01, ry * 1.01, P.seg(24)), 39, 41.2, C.porcelain, .8, {rb: .4});
+      P.slab(ellipse(0, cy + .8, rx * .97, ry * .97, P.seg(24)), 41.2, 43.6, C.porcelain, 1.2, {dome: .5});
     },
-    armchair(P, w, h) { ITEM.sofa(P, w, h); },
-    table(P, w, h) {
-      const c = Math.min(42, h * .28), ty = c * .55, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8);
-      for (let i = 0; i < n; i++) { const cx = -w / 2 + (i + .5) * w / n; chair(P, cx - cw / 2, -h / 2, cx + cw / 2, -h / 2 + c, true); chair(P, cx - cw / 2, h / 2 - c, cx + cw / 2, h / 2, false); }
+    vanity(P, w, h) {   // a basin sunk into the top of a two-door cabinet, tap behind it
+      const top = 86, body = 83, rx = Math.min(w * .36, 28), ry = h * .3, cy = h * .08, ty = -h / 2 + h * .14;
+      cabinet(P, w, h, {top, ct: 3, kick: 10, drawer: false, pair: true, mod: Math.max(w, 1), noTop: true, cut: {x0: -rx - .5, x1: rx + .5, y0: cy - ry - .5, y1: cy + ry + .5, z: top - 17}});
+      P.basin(rect(-w / 2, -h / 2, w / 2, h / 2), body, top, ellipse(0, cy, rx, ry, P.seg(28)), [[0, top], [.6, top - 1], [2.5, top - 7], [ry * .35, top - 12], [ry * .62, top - 13.5]], C.porcelain, C.porcelain);
+      P.disc(0, cy, 1.8, top - 13.44, C.chrome);
+      faucet(P, 0, ty, top, Math.max(5, cy - ry * .45 - ty), .7);
+    },
+    bathtub(P, w, h) {   // built in: the rim, a deep rounded basin, the drain at the tap end
+      const top = 56, m = Math.min(7, h * .1), r = Math.min(w, h) * .28, d = 42;
+      P.basin(rrect(-w / 2, -h / 2, w / 2, h / 2, 1.5, P.cs), 0, top, rrect(-w / 2 + m, -h / 2 + m, w / 2 - m, h / 2 - m, r, P.seg(5)),
+        [[0, top], [1, top - 2], [3, top - 18], [7, top - d + 6], [11, top - d + 1.5], [14, top - d]], C.porcelain, C.porcelain);
+      P.disc(-w / 2 + m + 11, 0, 2.6, top - d + .06, C.chrome);
+      const x = -w / 2 + m * .5;
+      P.path([[x, 0, top], [x, 0, top + 6], [x + m * .5 + 4, 0, top + 7.5], [x + m * .5 + 8, 0, top + 5]], 1.3, C.chrome, {seg: 10, side: [0, 1, 0]});
+      for (const s of [-1, 1]) P.tube([x, s * 9, top], [x, s * 9, top + 4.5], 1.8, C.chrome, {seg: 10});
+    },
+    shower(P, w, h) {   // a shallow tray, a glass screen across part of the front, riser, arm and a round head
+      const m = 4;
+      P.basin(rrect(-w / 2, -h / 2, w / 2, h / 2, 1, P.cs), 0, 5, rrect(-w / 2 + m, -h / 2 + m, w / 2 - m, h / 2 - m, 2, P.cs), [[0, 5], [.4, 4.3], [2, 3.2], [3, 3]], C.porcelain, C.porcelain);
+      P.disc(0, 0, Math.min(4, w * .05), 3.06, C.chrome);
+      const gx = -w / 2 + Math.max(40, w * .62);
+      P.glass(rect(-w / 2 + 1.5, h / 2 - 1.6, gx, h / 2 - .8), 5, 195);
+      P(rect(-w / 2 + 1, h / 2 - 1.9, gx, h / 2 - .5), 195, 196.5, C.chrome);
+      P(rect(-w / 2 + .3, h / 2 - 2.2, -w / 2 + 1.8, h / 2 - .2), 5, 196.5, C.chrome);
+      const yw = -h / 2 + 2;
+      P.tube([0, -h / 2, 105], [0, -h / 2 + 5, 105], 3.2, C.chrome, {seg: 14});
+      P.tube([0, yw, 110], [0, yw, 200], 1.1, C.chrome, {seg: 8});
+      P.tube([0, yw, 200], [0, yw + 22, 200], .9, C.chrome, {seg: 8});
+      P.tube([0, yw + 26, 198.5], [0, yw + 26, 200.5], Math.min(11, w * .12), C.chrome, {seg: 20});
+    },
+    bed(P, w, h) {   // headboard, wooden frame on a plinth, mattress, duvet with its folded top, a throw and pillows
+      const hb = 7, y0 = -h / 2 + hb, m = Math.min(8, w * .06), ph = Math.min(40, h * .17), py = -h / 2 + m, yd = py + ph + m;
+      P.slab(rrect(-w / 2, -h / 2, w / 2, y0, 2.5, P.cs), 0, 100, C.headboard, 3);
+      P(rect(-w / 2 + 6, y0, w / 2 - 6, h / 2 - 6), 0, 8, C.legs);
+      P.slab(rrect(-w / 2, y0 - .5, w / 2, h / 2, 2, P.cs), 8, 31, C.wood, 1.2, {rb: .8});
+      P.slab(rrect(-w / 2 + 2.5, y0 + .5, w / 2 - 2.5, h / 2 - 2.5, 5, P.cs), 30, 53, C.mattress, 5, {rb: 3});
+      if (h / 2 - yd > 30) {
+        P.slab(rrect(-w / 2 + 1.2, yd, w / 2 - 1.2, h / 2 - 1.2, 6, P.cs), 39, 55.5, C.duvet, 6, {dome: 1.4});
+        P.slab(rrect(-w / 2 + 1, yd - 1, w / 2 - 1, yd + 15, 4, P.cs), 46, 57.5, C.linen, 4.5);
+        if (h / 2 - yd > 90) P.slab(rrect(-w / 2 + .4, h / 2 - 50, w / 2 - .4, h / 2 - 14, 4, P.cs), 42, 58, C.throw, 4.6);
+      }
+      const pill = (x0, x1) => P.slab(rrect(x0, py + 2, x1, py + ph, 9, P.cs), 53, 66, C.pillow, 5.5, {rb: 2.5, dome: 2.2, lean: -2.5});
+      if (w >= 110) { const pw = (w - 3 * m) / 2; pill(-w / 2 + m, -w / 2 + m + pw); pill(m / 2, m / 2 + pw); } else pill(-w / 2 + m, w / 2 - m);
+      P.only(rrect(-w / 2, -h / 2, w / 2, h / 2, 2, P.cs));
+    },
+    sofa(P, w, h) { sofa(P, w, h); },
+    armchair(P, w, h) { sofa(P, w, h, 1); },
+    beanbag(P, w, h) {   // a lounger: a soft back rising behind a seat hollow, folds near the floor, a piped seam round its middle
+      const Hb = clamp(Math.min(w, h) * .85, 35, 95), rx = w / 2, ry = h / 2;
+      const top = (X, Y) => { const t = clamp((.1 - Y) / .95, 0, 1), b = t * t * (3 - 2 * t); return Hb * (.46 + .54 * b) - Hb * .14 * Math.exp(-(X * X / .2 + (Y - .2) * (Y - .2) / .15)); };
+      const at = (u, v, out) => {
+        const a = u * Math.PI * 2, th = Math.PI * (1 - Math.cos(Math.PI * v)) / 2, zeta = (1 - Math.cos(th)) / 2;
+        const rho = Math.sqrt(Math.sin(th)) * (1 + .03 * Math.sin(9 * a + 1.3) * Math.sin(th) * (1 - zeta)) + (out || 0), X = Math.cos(a) * rho, Y = Math.sin(a) * rho;
+        return [X * rx, Y * ry, zeta * top(X, Y) * (1 + .025 * Math.sin(5 * a) * zeta * (1 - zeta))];
+      };
+      P.surf(at, 36, 22, C.beanbag, [0, 0, Hb * .35], ellipse(0, 0, rx * .82, ry * .82, 18));
+      if (P.fine) { const n = 48, seam = []; for (let i = 0; i <= n; i++) seam.push(at(i / n, .5, .004)); P.path(seam, .55, C.seam, {seg: 6, side: [0, 0, 1]}); }
+    },
+    table(P, w, h) {   // a top on tapered legs with an apron, and chairs along both long sides
+      const c = Math.min(42, h * .28), ty = c * .55, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8), cd = Math.max(c, 30);
+      for (let i = 0; i < n; i++) {
+        const cx = -w / 2 + (i + .5) * w / n;
+        diningChair(P.child(cx, -h / 2 + cd / 2, 0), cw, cd); diningChair(P.child(cx, h / 2 - cd / 2, 180), cw, cd);
+      }
       const y0 = -h / 2 + ty, y1 = h / 2 - ty;
-      P(rect(-w / 2, y0, w / 2, y1), 72, 76, C.wood); legs(P, -w / 2, y0, w / 2, y1, 72, 5, C.woodDark);
+      P.slab(rrect(-w / 2, y0, w / 2, y1, 2, P.cs), 73, 76, C.wood, .8, {rb: .5});
+      P(rect(-w / 2 + 5, y0 + 5, w / 2 - 5, y1 - 5), 65, 73, C.woodDark);
+      for (const x of [-w / 2 + 5.5, w / 2 - 5.5]) for (const y of [y0 + 5.5, y1 - 5.5]) sqLeg(P, x, y, 3.6, 5.5, 73, C.woodDark);
     },
-    rtable(P, w, h) {
-      const R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = R0 - c * .55, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7);
-      for (let i = 0; i < n; i++) { const a = i * 360 / n; chair((pts, z0, z1, col) => P(pts.map(p => rot(p, a)), z0, z1, col), -cw / 2, -R0, cw / 2, -R0 + c, true); }
-      P(ellipse(0, 0, rt, rt, 28), 72, 76, C.wood); P(ellipse(0, 0, 7, 7, 12), 0, 72, C.woodDark); P(ellipse(0, 0, rt * .45, rt * .45, 18), 0, 3, C.woodDark);
+    rtable(P, w, h) {   // a round top on a pedestal, chairs around it
+      const R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = R0 - c * .55, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7), cd = Math.max(c, 30);
+      for (let i = 0; i < n; i++) diningChair(P.child(0, 0, i * 360 / n).child(0, -R0 + cd / 2, 0), cw, cd);
+      P.slab(ellipse(0, 0, rt, rt, P.seg(40)), 73, 76, C.wood, .8, {rb: .5});
+      P.lathe([[rt * .42, 0], [rt * .42, 2], [rt * .38, 3.2], [9, 4.5], [5.5, 10], [4.5, 62], [6.5, 69], [rt * .3, 72.2], [rt * .3, 73]], C.woodDark, {seg: 24});
     },
-    desk(P, w, h) {
-      const dh = h * .64, cw = Math.min(46, w * .4), ch = Math.min(44, h * .42), cy0 = -h / 2 + dh - ch * .35;
-      P(rect(-w / 2, -h / 2, w / 2, -h / 2 + dh), 72, 76, C.wood);
-      P(rect(-w / 2, -h / 2, -w / 2 + 3, -h / 2 + dh), 0, 72, C.wood); P(rect(w / 2 - 3, -h / 2, w / 2, -h / 2 + dh), 0, 72, C.wood);
-      chair(P, -cw / 2, cy0, cw / 2, cy0 + ch, false);
+    desk(P, w, h) {   // a top on a steel frame, a monitor and keyboard, and an office chair pulled up to it
+      const dh = h * .64, y0 = -h / 2, y1 = -h / 2 + dh, top = 76, cw = Math.min(46, w * .4), ch = Math.min(44, h * .42), cy0 = -h / 2 + dh - ch * .35;
+      P.slab(rrect(-w / 2, y0, w / 2, y1, 1.5, P.cs), top - 2.5, top, C.wood, .8, {rb: .4});
+      const lx = w / 2 - 4.5;
+      for (const s of [-1, 1]) {
+        for (const y of [y0 + 4.5, y1 - 4.5]) P.slab(rect(s * lx - 2, y - 2, s * lx + 2, y + 2), 0, top - 2.5, C.dark, .3);
+        P(rect(s * lx - 1.5, y0 + 6.5, s * lx + 1.5, y1 - 6.5), top - 8, top - 2.5, C.dark);
+      }
+      P(rect(-lx + 2, y0 + 3, lx - 2, y0 + 6), top - 8, top - 2.5, C.dark);
+      const mw = clamp(w * .45, 34, 62), mh = mw * .5625, my = y0 + 12;
+      P.slab(rrect(-10, my - 7, 10, my + 7, 3, P.cs), top, top + 1.2, C.dark, .5);
+      P.slab(rect(-2.4, my - 1.2, 2.4, my + 1.2), top + 1.2, top + 24, C.dark, .4);
+      P.slab(rrect(-mw / 2, my + 1.2, mw / 2, my + 3.4, .8, P.cs), top + 12, top + 12 + mh, C.screen, .6, {rb: .6, lean: -1});
+      if (dh > 40) {
+        P.slab(rrect(-21, y1 - 22, 21, y1 - 8, 1.2, P.cs), top, top + 1.6, C.keys, .5, {rb: .3});
+        if (w > 90) P.blob([28, y1 - 14, top], [3, 5, 1.8], C.keys, {floor: top, nu: 12, nv: 6});
+      }
+      officeChair(P.child(0, cy0 + ch / 2, 180), cw, ch);
     },
-    wardrobe(P, w, h) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 200, C.wood); },
-    box(P, w, h) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, 45, C.box); },
+    wardrobe(P, w, h) {   // carcass on a plinth, doors with shadow gaps and long bar handles
+      const H = 200, fy = h / 2, back = fy - 2, plinth = 8, n = w > 150 ? 3 : w > 70 ? 2 : 1, dw = w / n, g = .3;
+      P(rect(-w / 2 + 1, -h / 2, w / 2 - 1, back - 4), 0, plinth, C.legs);
+      P.slab(rect(-w / 2, -h / 2, w / 2, back), plinth, H, C.woodMid, .6);
+      for (let i = 0; i < n; i++) {
+        const x0 = -w / 2 + i * dw + g, x1 = x0 + dw - 2 * g, hx = (x0 + x1) / 2 < -.01 ? x1 - 4 : x0 + 4;
+        P.slab(rect(x0, back, x1, fy), plinth + g, H - g, C.wood, .5, {rb: .3});
+        pull(P, [n === 1 ? x1 - 4 : hx, fy, 92], [n === 1 ? x1 - 4 : hx, fy, 128], .7);
+      }
+    },
+    box(P, w, h) { P.slab(rect(-w / 2 + .4, -h / 2 + .4, w / 2 - .4, h / 2 - .4), 0, 40, C.box, .6); P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), 36, 45, C.boxLid, .8, {rb: .3}); },
+    bookshelf(P, w, h, it) {   // 2 m tall: sides, back, five shelves, and books of varying sizes (the same each time for a given shelf)
+      const H = 200, t = 2, n = 5, sh = (H - t) / n, inner = H - t;
+      P(rect(-w / 2, -h / 2, -w / 2 + t, h / 2), 0, H, C.wood); P(rect(w / 2 - t, -h / 2, w / 2, h / 2), 0, H, C.wood);
+      P(rect(-w / 2 + t, -h / 2, w / 2 - t, -h / 2 + 1.2), 0, H, C.woodDark);
+      for (let i = 0; i <= n; i++) { const z = i === n ? inner : i * sh; P(rect(-w / 2 + t, -h / 2, w / 2 - t, h / 2), z, z + t, C.wood); }
+      let seed = 11 + Math.abs(Math.round((+it.x || 0) * 3 + (+it.y || 0) * 7)) % 997; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+      for (let i = 0; i < n; i++) {
+        const z0 = i * sh + t; let x = -w / 2 + t + 1;
+        while (x < w / 2 - t - 4) {
+          const bw = 2.5 + rnd() * 4, bh = (sh - t) * (.55 + rnd() * .35), front = h / 2 - 2 - rnd() * 3;
+          if (rnd() < .1) { x += 6 + rnd() * 8; continue; }   // a gap now and then
+          const x1 = Math.min(x + bw, w / 2 - t - 1); if (x1 - x < 1) break;
+          const col = BOOKS[Math.floor(rnd() * BOOKS.length)];
+          P(rect(x, -h / 2 + 2, x1, front), z0, z0 + bh, col);
+          x = x1 + .3;
+        }
+      }
+    },
+    tv(P, w, h, it) {
+      if (it.mount !== 'stand') {   // on the wall: a bracket and a slim screen, centred about 1.25 m up
+        const th = Math.min(w * .5625, 200), z0 = Math.max(40, 125 - th / 2);
+        P(rect(-w * .12, -h / 2, w * .12, -h / 2 + 2.5), z0 + th * .3, z0 + th * .7, C.dark);
+        P.slab(rrect(-w / 2, -h / 2 + 2, w / 2, h / 2, .8, P.cs), z0, z0 + th, C.screen, .6, {rb: .6});
+        return;
+      }
+      const ch = clamp(h * 1.1, 40, 55), tw = Math.min(w * .86, w - 6), th = tw * .5625, ty = -h / 2 + h * .3, lz = 10;   // a media console on legs, the TV on its foot
+      for (const x of [-w / 2 + 5, w / 2 - 5]) for (const y of [-h / 2 + 4, h / 2 - 4]) P.tube([x, y, 0], [x, y, lz + 1], [1, 1.6], C.legs, {seg: 8});
+      P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 1.5, 1, P.cs), lz, ch, C.woodDark, .8, {rb: .5});
+      const nd = w > 120 ? 3 : 2;
+      for (let i = 0; i < nd; i++) { const x0 = -w / 2 + i * w / nd + .4, x1 = -w / 2 + (i + 1) * w / nd - .4; P.slab(rect(x0, h / 2 - 1.5, x1, h / 2), lz + 2, ch - 2, C.wood, .3); }
+      P.slab(rrect(-tw * .16, ty - 7, tw * .16, ty + 7, 3, P.cs), ch, ch + 1.4, C.dark, .5);
+      P.slab(rect(-tw * .03, ty - 1.4, tw * .03, ty + 1.4), ch + 1.4, ch + 9, C.dark, .4);
+      P.slab(rrect(-tw / 2, ty - 2, tw / 2, ty + 2, .8, P.cs), ch + 7, ch + 7 + th, C.screen, .6, {rb: .6});
+    },
+    whiteboard(P, w, h, it) {
+      const bh = clamp(w * .67, 50, 150);
+      if (it.mount !== 'stand') {   // on the wall from 90 cm up: aluminium frame, white face, pen tray
+        P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 1, .8, P.cs), 90, 90 + bh, C.steel, .8, {rb: .8});
+        P(rect(-w / 2 + 2, h / 2 - 1.5, w / 2 - 2, h / 2), 92, 88 + bh, C.porcelain);
+        P.slab(rect(-w * .3, h / 2, w * .3, h / 2 + 6), 88, 91, C.steel, .4);
+        return;
+      }
+      const fw = Math.min(6, w * .04), top = 75 + bh;   // a mobile board: two feet on castors, two uprights, a two-sided board
+      for (const sx of [-1, 1]) {
+        const x0 = sx < 0 ? -w / 2 : w / 2 - fw, x1 = x0 + fw, xc = (x0 + x1) / 2;
+        P.slab(rrect(x0, -h / 2, x1, h / 2, 1.5, P.cs), 4.5, 8, C.steel, .8);
+        for (const yy of [-h / 2 + 3.5, h / 2 - 3.5]) P.blob([xc, yy, 2.6], [1.6, 2.6, 2.6], C.dark, {nu: 10, nv: 6, foot: ellipse(xc, yy, 1.6, 2.6, 8)});
+        P.tube([xc, 0, 8], [xc, 0, top + 5], fw * .3, C.steel, {seg: 10});
+      }
+      P.slab(rect(-w / 2 + fw, -1.5, w / 2 - fw, 1.5), 75, top, C.steel, .6, {rb: .6});
+      P(rect(-w / 2 + fw + 1.5, 1.5, w / 2 - fw - 1.5, 2), 76.5, top - 1.5, C.porcelain);
+      P(rect(-w / 2 + fw + 1.5, -2, w / 2 - fw - 1.5, -1.5), 76.5, top - 1.5, C.porcelain);
+      P.slab(rect(-w * .3, 1.5, w * .3, 7), 73, 76, C.steel, .4);
+    },
+    workbench(P, w, h) {   // a thick wooden top, square legs with rails, a shelf underneath and a vise on the front corner
+      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), 85, 91, C.wood, .8, {rb: .4});
+      for (const x of [-w / 2 + 6, w / 2 - 6]) for (const y of [-h / 2 + 6, h / 2 - 6]) P(rect(x - 3.5, y - 3.5, x + 3.5, y + 3.5), 0, 85, C.woodDark);
+      for (const x of [-w / 2 + 6, w / 2 - 6]) P(rect(x - 2, -h / 2 + 9, x + 2, h / 2 - 9), 10, 16, C.woodDark);
+      P.slab(rect(-w / 2 + 9, -h / 2 + 6, w / 2 - 9, h / 2 - 6), 16, 18.5, C.wood, .4);
+      const vw = Math.min(24, w * .2), vx = -w / 2 + 6 + vw / 2;
+      P.slab(rect(vx - vw / 2, h / 2 - 2, vx + vw / 2, h / 2 + 2), 80, 93, C.steel, .5);
+      P.slab(rect(vx - vw / 2, h / 2 + 4, vx + vw / 2, h / 2 + 7), 80, 93, C.steel, .5);
+      P.tube([vx, h / 2 + 2, 85], [vx, h / 2 + 12, 85], 1.1, C.dark, {seg: 8});
+      P.tube([vx - 9, h / 2 + 12, 85], [vx + 9, h / 2 + 12, 85], .7, C.dark, {seg: 6});
+    },
+    filecab(P, w, h) {   // four drawers, each with a pull and a label holder
+      const H = 132, n = 4, dh = (H - 6) / n;
+      P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 1.5, .8, P.cs), 0, H, C.steel, .8);
+      for (let i = 0; i < n; i++) {
+        const z0 = 4 + i * dh, z1 = z0 + dh - 1;
+        P.slab(rect(-w / 2 + 1, h / 2 - 1.5, w / 2 - 1, h / 2), z0, z1, C.appliance, .3);
+        pull(P, [-w * .18, h / 2, z1 - 8], [w * .18, h / 2, z1 - 8], .6);
+        if (P.fine) P(rect(-w * .1, h / 2 - .2, w * .1, h / 2 + .3), z1 - 5, z1 - 2.5, C.porcelain);
+      }
+    },
+    printer(P, w, h, it) {
+      const b = +it.base || 0;
+      if (b > 0) {   // on a desk, table or counter: a desktop printer with a paper feed at the back and a tray in front
+        P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2, 2, P.cs), b, b + 20, C.appliance, 1.5, {rb: .6});
+        P.slab(rrect(-w / 2 + 1, -h / 2 + 1, w / 2 - 1, h / 2 - 6, 1.5, P.cs), b + 20, b + 23.5, C.steel, .8);
+        P.slab(rect(-w * .3, h / 2 - 1, w * .3, h / 2 + 10), b + 8, b + 9, C.dark, .3);
+        P.slab(rect(-w * .28, -h / 2 + 2, w * .28, -h / 2 + 3), b + 20, b + 33, C.dark, .3, {lean: -5});
+        P.slab(rect(w * .15, h / 2 - 6, w / 2 - 3, h / 2 - .5), b + 20, b + 22, C.dark, .4, {lean: 1.5});
+        return;
+      }
+      P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2, 1.5, P.cs), 0, 56, C.cab, .6);   // on the floor: paper drawers, print engine, scanner, panel
+      for (let i = 0; i < 3; i++) {
+        const z0 = 3 + i * 17.5;
+        P.slab(rect(-w / 2 + .6, h / 2, w / 2 - .6, h / 2 + 1), z0, z0 + 16.5, C.appliance, .3);
+        pull(P, [-w * .2, h / 2 + 1, z0 + 12], [w * .2, h / 2 + 1, z0 + 12], .55);
+      }
+      P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2, 1.5, P.cs), 56, 90, C.appliance, .8);
+      P(rect(-w / 2 + 3, h / 2 - 14, w / 2 - 3, h / 2 + .2), 90, 97, C.dark);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 14, 1.5, P.cs), 90, 100, C.appliance, .6);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 2, 1.5, P.cs), 100, 111, C.cab, .6);
+      P.slab(rrect(-w / 2 + .5, -h / 2 + .5, w / 2 - .5, h / 2 - 2.5, 1.5, P.cs), 111, 113, C.steel, .8);
+      P.slab(rect(w * .05, h / 2 - 9, w / 2 - 3, h / 2 + 3), 104, 108, C.dark, .6, {lean: 0});
+    },
   };
 
   /* ---------- the scene ---------- */
   function buildScene(model, o) {
     const t0 = performance.now();
     const defH = clamp(+model.defaultHeight || 250, 50, 2000);
-    const solid = new Mesh(), glass = new Mesh(), lines = new Mesh(), labels = [];
+    const solid = new Mesh(), glass = new Mesh(), lines = new Mesh(), shade = new Mesh(), trim = new Mesh(), labels = [];   // trim: door and window details, kept out of the extent
     let skipped = 0, minH = Infinity, maxH = 0;
     const P0 = (pts, z0, z1, col, top) => { if (!prism(solid, pts, z0, z1, col, top)) skipped++; };
     const num = (v, d) => (v === null || v === undefined || !isFinite(+v)) ? d : +v;
     for (const w of model.walls || []) for (const part of w.parts || []) {
       const hh = clamp(num(part.h, defH), 50, 2000); minH = Math.min(minH, hh); maxH = Math.max(maxH, hh);
       P0(part.poly, 0, hh, C.wall, C.wallTop);
+      softShadow(shade, part.poly, 15, .13, .95, false);   // a little darkness on the floor along the foot of each wall
     }
     for (const op of model.openings || []) {
       const q = op.quad, c = op.center, u = op.u, n = op.n;
       if (!q || q.length !== 4 || !c || !u || !n || !(op.width > 0)) { skipped++; continue; }
-      const wallH = clamp(num(op.wallH, defH), 50, 2000);
+      const wallH = clamp(num(op.wallH, defH), 50, 2000), t = (op.thickness || 10) / 2;
+      const at = (fx, fy) => p => ({x: c.x + u.x * p.x * fx + n.x * p.y * fy, y: c.y + u.y * p.x * fx + n.y * p.y * fy});
+      const box = (map, x0, y0, x1, y1, z0, z1, col, mesh) => { if (!prism(mesh || trim, rect(x0, y0, x1, y1).map(map), z0, z1, col)) skipped++; };
       if (op.type === 'window') {
         const sill = clamp(num(op.sill, 90), 0, wallH), top = clamp(num(op.head, sill + 120), sill, wallH);
-        if (sill > .5) P0(q, 0, sill, C.wall, C.sill);
+        if (sill > .5) { P0(q, 0, sill, C.wall, C.sill); softShadow(shade, q, 15, .13, .95, false); }
         if (top < wallH - .5) P0(q, top, wallH, C.wall, C.wallTop);
-        if (top - sill > .5) {
+        if (top - sill > .5) {   // glass in a frame, a mullion on wide windows, and a sill board on each face
           const W = op.width / 2 - 1.5, a = [c.x - u.x * W, sill, c.y - u.y * W], b = [c.x + u.x * W, sill, c.y + u.y * W];
           glass.quad(a, b, [b[0], top, b[2]], [a[0], top, a[2]], [n.x, 0, n.y], C.glass);
+          const m = at(1, 1), W2 = op.width / 2, fw = Math.min(5, W2 * .2, (top - sill) * .2), fd = Math.min(7, t * 1.4);
+          if (fw > .5) {
+            box(m, -W2, -fd / 2, -W2 + fw, fd / 2, sill, top, C.frame); box(m, W2 - fw, -fd / 2, W2, fd / 2, sill, top, C.frame);
+            box(m, -W2 + fw, -fd / 2, W2 - fw, fd / 2, sill, sill + fw, C.frame); box(m, -W2 + fw, -fd / 2, W2 - fw, fd / 2, top - fw, top, C.frame);
+            if (op.width > 110 && top - sill > 3 * fw) box(m, -fw * .4, -fd / 2 + .5, fw * .4, fd / 2 - .5, sill + fw, top - fw, C.frame);
+          }
+          if (sill > 3) for (const s of [-1, 1]) box(m, -W2 - 3, s < 0 ? -t - 3.5 : t - .5, W2 + 3, s < 0 ? -t + .5 : t + 3.5, sill - 2.5, sill, C.casing);
         }
       } else {
         const top = clamp(num(op.head, Math.min(210, wallH * .86)), 10, wallH);   // head height of doors and openings
         if (top < wallH - .5) P0(q, top, wallH, C.wall, C.wallTop);
-        const W = op.width, t = (op.thickness || 10) / 2, fx = op.hinge ? -1 : 1, fy = op.swing ? -1 : 1;
-        const map = p => ({x: c.x + u.x * p.x * fx + n.x * p.y * fy, y: c.y + u.y * p.x * fx + n.y * p.y * fy});
-        const leaf = (x0, y0, x1, y1, col, mesh) => { if (!prism(mesh || solid, rect(x0, y0, x1, y1).map(map), 1, top - 1, col)) skipped++; };
-        if (op.type === 'door') leaf(-W / 2, -t - W * .97, -W / 2 + 4, -t, C.door);
-        else if (op.type === 'door2') { const r = W / 2 * .97; leaf(-W / 2, -t - r, -W / 2 + 4, -t, C.door); leaf(W / 2 - 4, -t - r, W / 2, -t, C.door); }
-        else if (op.type === 'slide') { const pw = W * .56, ph = Math.max(2, t * .44); leaf(-W / 2, -ph - .5, -W / 2 + pw, -.5, C.glass, glass); leaf(W / 2 - pw, .5, W / 2, .5 + ph, C.glass, glass); }
+        const W = op.width, map = at(op.hinge ? -1 : 1, op.swing ? -1 : 1);
+        const leaf = (x0, y0, x1, y1, col, mesh) => box(map, x0, y0, x1, y1, 1, top - 1, col, mesh);
+        const lever = (xa, xb, y) => {   // a rose and a lever on both faces of a leaf (faces at x = xa and xb), pointing to the hinge
+          if (top < 110) return;
+          for (const [x, s] of [[xa, -1], [xb, 1]]) {
+            const o = v => x + s * v, lo = (p, q2) => Math.min(o(p), o(q2)), hi = (p, q2) => Math.max(o(p), o(q2));
+            box(map, lo(0, 1), y - 2.6, hi(0, 1), y + 2.6, 97.4, 102.6, C.handle);
+            box(map, lo(1, 5), y - .8, hi(1, 5), y + .8, 99.2, 100.8, C.handle);
+            box(map, lo(4, 5.6), y - .9, hi(4, 5.6), y + 11, 99, 101, C.handle);
+          }
+        };
+        if (op.type !== 'open') {   // casings around the opening, on both faces of the wall
+          const cw = 6, cz = Math.min(top + cw, wallH);
+          for (const s of [-1, 1]) {
+            const ya = s < 0 ? -t - 1.4 : t, yb = s < 0 ? -t : t + 1.4;
+            box(map, -W / 2 - cw, ya, -W / 2, yb, 0, cz, C.casing); box(map, W / 2, ya, W / 2 + cw, yb, 0, cz, C.casing);
+            if (cz > top + .5) box(map, -W / 2, ya, W / 2, yb, top, cz, C.casing);
+          }
+        }
+        if (op.type === 'door') { leaf(-W / 2, -t - W * .97, -W / 2 + 4, -t, C.door); lever(-W / 2, -W / 2 + 4, -t - W * .97 + 7); }
+        else if (op.type === 'door2') {
+          const r = W / 2 * .97;
+          leaf(-W / 2, -t - r, -W / 2 + 4, -t, C.door); leaf(W / 2 - 4, -t - r, W / 2, -t, C.door);
+          lever(-W / 2, -W / 2 + 4, -t - r + 7); lever(W / 2 - 4, W / 2, -t - r + 7);
+        } else if (op.type === 'slide') {   // two glazed panels in slim frames
+          const pw = W * .56, ph = Math.max(2, t * .44);
+          for (const [x0, x1, y0, y1] of [[-W / 2, -W / 2 + pw, -ph - .5, -.5], [W / 2 - pw, W / 2, .5, .5 + ph]]) {
+            leaf(x0, y0, x1, y1, C.glass, glass);
+            box(map, x0, y0 - .3, x0 + 4, y1 + .3, 1, top - 1, C.frame); box(map, x1 - 4, y0 - .3, x1, y1 + .3, 1, top - 1, C.frame);
+            box(map, x0 + 4, y0 - .3, x1 - 4, y1 + .3, 1, 7, C.frame); box(map, x0 + 4, y0 - .3, x1 - 4, y1 + .3, top - 6, top - 1, C.frame);
+          }
+        }
       }
     }
     for (const r of model.rooms || []) {
       if (!flat(solid, r.pts, .6, floorColor(r.color))) { skipped++; continue; }
       if (r.label && isFinite(r.label.x) && isFinite(r.label.y)) labels.push({name: String(r.name || ''), x: r.label.x, y: r.label.y});
     }
+    const NI = (model.items || []).length, q = NI > 220 ? .45 : NI > 90 ? .7 : 1;   // less detail when there are many objects
     for (const it of model.items || []) {
       const f = ITEM[it.type];
       if (!f || !(it.w > 0 && it.h > 0 && isFinite(it.x) && isFinite(it.y))) { skipped++; continue; }
-      if (!o.furniture && (it.cat === 2 || it.cat === 3)) continue;
+      if (!o.furniture && (it.cat === 2 || it.cat === 3 || it.cat === 5)) continue;
       if (o.people === false && it.cat === 4) continue;
       const r = (+it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), fl = it.flip ? -1 : 1;
       const xf = p => ({x: it.x + p.x * fl * cs - p.y * sn, y: it.y + p.x * fl * sn + p.y * cs});
-      try { f((pts, z0, z1, col, top) => P0(pts.map(xf), z0, z1, col, top), it.w, it.h, it, clamp(num(it.ceil, defH), 50, 2000)); } catch (e) { skipped++; }
+      const ctx = {solid, glass, shade, xf, q, base: Math.max(0, num(it.base, 0)), foot: [], pad: null, skipped: 0, locked: false};
+      try { f(makeKit(ctx), it.w, it.h, it, clamp(num(it.ceil, defH), 50, 2000)); finishItem(ctx, it); } catch (e) { skipped++; }
+      skipped += ctx.skipped;
     }
     // extent of what was built, then the ground and a 1 m (or 3 ft) grid around it
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < solid.v.length; i += 10) { const x = solid.v[i], z = solid.v[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     const empty = !isFinite(x0);
+    for (let i = 0; i < trim.v.length; i++) solid.v.push(trim.v[i]);
     if (empty) { x0 = -300; x1 = 300; z0 = -300; z1 = 300; }
     const size = Math.max(x1 - x0, z1 - z0, 100), pad = Math.max(300, size * .6);
     const gx0 = x0 - pad, gx1 = x1 + pad, gz0 = z0 - pad, gz1 = z1 + pad;
@@ -350,9 +1046,9 @@
     for (let x = Math.ceil(gx0 / step) * step; x <= gx1; x += step) { lines.vert([x, .3, gz0], [0, 1, 0], C.grid); lines.vert([x, .3, gz1], [0, 1, 0], C.grid); }
     for (let z = Math.ceil(gz0 / step) * step; z <= gz1; z += step) { lines.vert([gx0, .3, z], [0, 1, 0], C.grid); lines.vert([gx1, .3, z], [0, 1, 0], C.grid); }
     const pack = m => { const a = new Float32Array(m.v); let bad = 0; for (let i = 0; i < a.length; i++) if (!isFinite(a[i])) { a[i] = 0; bad++; } return {data: a, count: m.count, bad}; };
-    const S = pack(solid), G = pack(glass), L = pack(lines);
+    const S = pack(solid), G = pack(glass), L = pack(lines), D = pack(shade);
     const H = maxH || defH;
-    return {solid: S, glass: G, lines: L, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped, nonFinite: S.bad + G.bad + L.bad,
+    return {solid: S, glass: G, lines: L, shade: D, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped, nonFinite: S.bad + G.bad + L.bad + D.bad,
       box: {x0, x1, z0, z1, y0: 0, y1: H}, buildMs: performance.now() - t0};
   }
 
@@ -374,10 +1070,14 @@
     return o;
   }
 
-  const VS = 'attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;uniform mat4 uM;varying vec3 vN;varying vec4 vC;' +
-    'void main(){vN=aN;vC=aC;gl_Position=uM*vec4(aP,1.0);}';
-  const FS = 'precision mediump float;varying vec3 vN;varying vec4 vC;uniform vec3 uL;uniform float uFlat;uniform float uA;' +
-    'void main(){vec3 n=normalize(vN);float d=max(dot(n,uL),0.0);float lit=mix(min(1.0,0.6+0.3*d+0.12*(0.5+0.5*n.y)+uA),1.0,uFlat);gl_FragColor=vec4(vC.rgb*lit,vC.a);}';
+  /* light: a key light from above, a weak fill from the other side so faces turned away still differ,
+   * sky light on whatever faces up, and a little darkening low on upright faces, where they meet the floor */
+  const VS = 'attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;uniform mat4 uM;varying vec3 vN;varying vec4 vC;varying float vY;' +
+    'void main(){vN=aN;vC=aC;vY=aP.y;gl_Position=uM*vec4(aP,1.0);}';
+  const FS = 'precision mediump float;varying vec3 vN;varying vec4 vC;varying float vY;uniform vec3 uL;uniform float uFlat;uniform float uA;' +
+    'void main(){vec3 n=normalize(vN);float d=max(dot(n,uL),0.0);float f=max(dot(n,vec3(-0.55,0.25,-0.8)),0.0);' +
+    'float ao=1.0-0.14*(1.0-smoothstep(0.0,28.0,vY))*(1.0-abs(n.y));' +
+    'float lit=min(1.0,0.57+0.32*d+0.07*f+0.11*(0.5+0.5*n.y)+uA)*ao;gl_FragColor=vec4(vC.rgb*mix(lit,1.0,uFlat),vC.a);}';
   const LIGHT = (() => { const v = [0.38, 0.86, 0.34], l = Math.hypot(...v); return v.map(x => x / l); })();
   const FOV = 45 * Math.PI / 180;
   const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -424,7 +1124,7 @@
     function freeBuffers() { for (const k in bufs) { if (bufs[k] && !lost) gl.deleteBuffer(bufs[k]); } bufs = {}; }
     function upload() {
       freeBuffers();
-      for (const k of ['solid', 'glass', 'lines']) {
+      for (const k of ['solid', 'glass', 'lines', 'shade']) {
         if (!scene[k].count) continue;
         const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, scene[k].data, gl.STATIC_DRAW); bufs[k] = b;
       }
@@ -526,6 +1226,12 @@
       gl.disable(gl.BLEND); gl.depthMask(true);
       if (bufs.solid) { gl.uniform1f(loc.F, 0); bind(bufs.solid); gl.drawArrays(gl.TRIANGLES, 0, scene.solid.count); }
       if (bufs.lines) { gl.uniform1f(loc.F, 1); bind(bufs.lines); gl.drawArrays(gl.LINES, 0, scene.lines.count); }
+      if (bufs.shade) {   // soft shadows: blended over the floor, nudged toward the eye so they never flicker
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+        gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -4);
+        gl.uniform1f(loc.F, 1); bind(bufs.shade); gl.drawArrays(gl.TRIANGLES, 0, scene.shade.count);
+        gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
+      }
       if (bufs.glass) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         gl.uniform1f(loc.F, 0); bind(bufs.glass); gl.drawArrays(gl.TRIANGLES, 0, scene.glass.count);
@@ -870,7 +1576,7 @@
       get destroyed() { return destroyed; },
       /* for tests and troubleshooting */
       stats() {
-        return {triangles: scene.solid.count / 3, glassTriangles: scene.glass.count / 3, gridLines: scene.lines.count / 2, labels: scene.labels.length,
+        return {triangles: scene.solid.count / 3, glassTriangles: scene.glass.count / 3, shadeTriangles: scene.shade.count / 3, gridLines: scene.lines.count / 2, labels: scene.labels.length,
           skipped: scene.skipped, nonFinite: scene.nonFinite, empty: scene.empty, wallHeight: scene.H, heights: {min: scene.minH, max: scene.H}, box: Object.assign({}, scene.box),
           buildMs: Math.round(scene.buildMs * 10) / 10, canvas: [canvas.width, canvas.height], lost, mode: nav, blockers: blockers.length, busy: !!(tween || fly || keys.size)};
       },
@@ -880,6 +1586,7 @@
         collides(x, z) { return collides(x, z); },
         inRoom(x, z) { return inRoom(x, z); },
         place(w) { if (walk && w) { Object.assign(walk, w); draw(); } return walk ? Object.assign({}, walk) : null; },
+        view(v) { if (v) { restore({cam: v}); draw(); } return cam ? {yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, t: cam.t.slice()} : null; },
         get busy() { return !!(tween || fly || keys.size); },
       },
       renderNow() { draw(); },
@@ -897,5 +1604,5 @@
     };
   }
 
-  window.FP3D = {api: API, create, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts}};
+  window.FP3D = {api: API, create, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts, loft, surface, slabRings, makeKit, ITEM}};
 })();

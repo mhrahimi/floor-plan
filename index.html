@@ -432,29 +432,41 @@ const LIB = {
   stairs: {n: 'Stairs', cat: 1, s: [[100, 300], [36, 120]]},
   spiral: {n: 'Spiral stairs', cat: 1, s: [[160, 160], [60, 60]]},
   column: {n: 'Column', cat: 1, s: [[30, 30], [12, 12]]},
-  counter: {n: 'Counter', cat: 2, s: [[240, 60], [96, 24]]},
-  ksink: {n: 'Kitchen sink', cat: 2, s: [[80, 60], [33, 22]]},
-  stove: {n: 'Stove', cat: 2, s: [[60, 60], [30, 26]]},
-  fridge: {n: 'Fridge', cat: 2, s: [[70, 70], [36, 30]]},
-  toilet: {n: 'Toilet', cat: 2, s: [[40, 70], [16, 28]]},
-  vanity: {n: 'Basin', cat: 2, s: [[60, 45], [24, 20]]},
-  bathtub: {n: 'Bathtub', cat: 2, s: [[170, 75], [60, 30]]},
-  shower: {n: 'Shower', cat: 2, s: [[90, 90], [36, 36]]},
-  washer: {n: 'Washer', cat: 2, s: [[60, 60], [27, 27]]},
-  bed: {n: 'Bed', cat: 3, s: [[160, 200], [60, 80]]},
-  sofa: {n: 'Sofa', cat: 3, s: [[210, 90], [84, 36]]},
+  counter: {n: 'Counter', cat: 2, wall: 1, s: [[240, 60], [96, 24]]},
+  ksink: {n: 'Kitchen sink', cat: 2, wall: 1, s: [[80, 60], [33, 22]]},
+  stove: {n: 'Stove', cat: 2, wall: 1, s: [[60, 60], [30, 26]]},
+  fridge: {n: 'Fridge', cat: 2, wall: 1, s: [[70, 70], [36, 30]]},
+  toilet: {n: 'Toilet', cat: 2, wall: 1, s: [[40, 70], [16, 28]]},
+  vanity: {n: 'Basin', cat: 2, wall: 1, s: [[60, 45], [24, 20]]},
+  bathtub: {n: 'Bathtub', cat: 2, wall: 1, s: [[170, 75], [60, 30]]},
+  shower: {n: 'Shower', cat: 2, wall: 1, s: [[90, 90], [36, 36]]},
+  washer: {n: 'Washer', cat: 2, wall: 1, s: [[60, 60], [27, 27]]},
+  bed: {n: 'Bed', cat: 3, wall: 1, s: [[160, 200], [60, 80]]},
+  sofa: {n: 'Sofa', cat: 3, wall: 1, s: [[210, 90], [84, 36]]},
   armchair: {n: 'Armchair', cat: 3, s: [[85, 85], [32, 32]]},
+  beanbag: {n: 'Beanbag', cat: 3, s: [[90, 100], [36, 40]]},
   table: {n: 'Dining table', cat: 3, s: [[180, 150], [72, 60]]},
   rtable: {n: 'Round table', cat: 3, s: [[150, 150], [60, 60]]},
-  desk: {n: 'Desk', cat: 3, s: [[120, 90], [48, 36]]},
-  wardrobe: {n: 'Wardrobe', cat: 3, s: [[120, 60], [48, 24]]},
+  desk: {n: 'Desk', cat: 3, wall: 1, s: [[120, 90], [48, 36]]},
+  wardrobe: {n: 'Wardrobe', cat: 3, wall: 1, s: [[120, 60], [48, 24]]},
+  bookshelf: {n: 'Bookshelf', cat: 3, wall: 1, s: [[90, 30], [36, 12]]},
   box: {n: 'Box', cat: 3, s: [[100, 60], [40, 24]]},
+  tv: {n: 'TV', cat: 5, wall: 1, mount: {wall: [[125, 8], [48, 3]], stand: [[160, 45], [60, 18]]}},
+  whiteboard: {n: 'Whiteboard', cat: 5, wall: 1, mount: {wall: [[180, 6], [72, 2]], stand: [[180, 60], [72, 24]]}},
+  workbench: {n: 'Workbench', cat: 5, wall: 1, s: [[180, 75], [72, 30]]},
+  filecab: {n: 'File cabinet', cat: 5, wall: 1, s: [[47, 62], [18, 25]]},
+  printer: {n: 'Printer', cat: 5, wall: 1, s: [[55, 60], [22, 24]]},
   standing: {n: 'Standing', cat: 4, person: 1},
   walking: {n: 'Walking', cat: 4, person: 1},
   sitting: {n: 'Sitting', cat: 4, person: 1},
   wheelchair: {n: 'Wheelchair', cat: 4, person: 1},
 };
-const CATS = ['Doors and windows', 'Stairs and structure', 'Kitchen and bath', 'Furniture', 'People'];
+const CATS = ['Doors and windows', 'Stairs and structure', 'Kitchen and bath', 'Furniture', 'People', 'Office and media'], CAT_ORDER = [0, 1, 2, 3, 5, 4];
+const isFurnCat = c => c === 2 || c === 3 || c === 5;   // what the Furniture switch in exports and 3D covers
+/* a TV or whiteboard hangs on the wall or stands on its own; the footprint follows */
+const MOUNTS = [['wall', 'On the wall'], ['stand', 'On a stand']];
+const mountOf = t => prefs.mounts && prefs.mounts[t] === 'stand' ? 'stand' : 'wall';
+function mountSize(t, m, units = doc.units) { const v = LIB[t].mount[m === 'stand' ? 'stand' : 'wall']; return isImp(units) ? [v[1][0] * IN, v[1][1] * IN] : v[0].slice(); }
 /* people, for scale: sized by their height; the footprint (seen from above) follows from pose, style and height */
 const PEOPLE = ['standing', 'walking', 'sitting', 'wheelchair'], STYLES = [['male', 'Male'], ['female', 'Female']];
 const PERSON_BASE = {male: 175, female: 163}, PERSON_LIMITS = {min: 50, max: 250};
@@ -474,6 +486,7 @@ function defSize(t) {
   const L = LIB[t], imp = isImp(doc.units);
   if (L.person) { const st = personStyle(prefs.personStyle); return personSize(t, st, personDefaultHeight(st)); }
   if (L.op) return imp ? L.w[1] * IN : L.w[0];
+  if (L.mount) return mountSize(t, mountOf(t));
   const [m, i] = L.s; return imp ? [i[0] * IN, i[1] * IN] : m.slice();
 }
 
@@ -538,6 +551,13 @@ const SYM = {
     return s + (d ? Pt(d, 'symT') : '');
   },
   armchair(w, h) { return SYM.sofa(w, h); },
+  beanbag(w, h) {   // a soft sack seen from above: a rounded outline, the hollow you sit in, creases toward the back
+    const rx = w / 2, ry = h / 2; let d = '';
+    for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); d += (i ? Lt : M)(Math.sign(c) * Math.pow(Math.abs(c), .82) * rx, Math.sign(s) * Math.pow(Math.abs(s), .82) * ry); }
+    const Q = (x1, y1, x, y) => `Q${f(x1)} ${f(y1)} ${f(x)} ${f(y)}`;
+    return Pt(d + 'Z', 'sym') + E(0, ry * .2, rx * .5, ry * .42, 'symL')
+      + Pt(M(-rx * .5, -ry * .52) + Q(0, -ry * .72, rx * .5, -ry * .52) + M(-rx * .3, -ry * .3) + Q(0, -ry * .42, rx * .3, -ry * .3), 'symT');
+  },
   table(w, h) {
     const c = Math.min(42, h * .28), ty = c * .55, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8); let s = '';
     for (let i = 0; i < n; i++) { const cx = -w / 2 + (i + .5) * w / n; s += R(cx - cw / 2, -h / 2, cw, c, 'sym', 5) + R(cx - cw / 2, h / 2 - c, cw, c, 'sym', 5); }
@@ -555,6 +575,32 @@ const SYM = {
     return R(-w / 2, -h / 2, w, h, 'sym', 1) + Pt(M(-w / 2 + 4, 0) + `H${f(w / 2 - 4)}`, 'symD') + Pt(d, 'symT');
   },
   box: (w, h) => R(-w / 2, -h / 2, w, h, 'sym', 2),
+  bookshelf(w, h) {   // the case, its back, and a row of book spines seen from above
+    let s = R(-w / 2, -h / 2, w, h, 'sym', 1) + R(-w / 2 + 2, -h / 2 + 2.5, w - 4, h * .62, 'symB', .5), d = '', x = -w / 2 + 2, i = 0;
+    while ((x += [4.5, 3, 6, 3.5, 5, 2.5][i++ % 6]) < w / 2 - 3) d += M(x, -h / 2 + 2.5) + `V${f(-h / 2 + 2.5 + h * .62)}`;
+    return s + Pt(d, 'symT');
+  },
+  tv(w, h, it) {   // seen from above: the screen is a dark slab; on a stand it sits toward the back of a low cabinet
+    if (!it || it.mount !== 'stand') return R(-w / 2, -h / 2, w, h, 'symF', Math.min(1.5, h / 3));
+    const tw = Math.min(w * .86, w - 6), ty = -h / 2 + h * .3;
+    return R(-w / 2, -h / 2, w, h, 'sym', 2) + Pt(M(-w / 2 + 4, h / 2 - 4) + `H${f(w / 2 - 4)}`, 'symT') + R(-tw * .15, ty - 4, tw * .3, 12, 'symB', 2) + R(-tw / 2, ty - 2.5, tw, 5, 'symF', 1.2);
+  },
+  whiteboard(w, h, it) {   // the board, its pen tray in front; on a stand, the feet run front to back
+    if (!it || it.mount !== 'stand') return R(-w / 2, -h / 2, w, h, 'symB', 1) + Pt(M(-w * .3, h / 2 + 2) + `H${f(w * .3)}`, 'symL');
+    const fw = Math.min(6, w * .04);
+    return R(-w / 2, -h / 2, fw, h, 'symB', fw / 2) + R(w / 2 - fw, -h / 2, fw, h, 'symB', fw / 2) + R(-w / 2, -2, w, 4, 'sym', 1) + Pt(M(-w * .3, 5) + `H${f(w * .3)}`, 'symL');
+  },
+  workbench(w, h) {   // planked top with a vise on the front corner
+    const vw = Math.min(24, w * .2);
+    return R(-w / 2, -h / 2, w, h, 'sym', 1.5) + Pt([1, 2, 3].map(i => M(-w / 2 + 3, -h / 2 + h * i / 4) + `H${f(w / 2 - 3)}`).join(''), 'symT')
+      + R(-w / 2 + 6, h / 2 - 5, vw, 11, 'symB', 1.5) + Pt(M(-w / 2 + 6 + vw / 2, h / 2 + 6) + `V${f(h / 2 + 10)}`, 'symL');
+  },
+  filecab(w, h) {   // the drawer front and its handle face the room
+    return R(-w / 2, -h / 2, w, h, 'sym', 1.5) + Pt(M(-w / 2, h / 2 - 5) + `H${f(w / 2)}`, 'symT') + R(-w * .2, h / 2 - 3.2, w * .4, 2.4, 'symF', 1);
+  },
+  printer(w, h) {   // scanner glass on top, control panel at the front
+    return R(-w / 2, -h / 2, w, h, 'sym', 3) + R(-w * .38, -h * .4, w * .76, h * .52, 'symB', 2) + R(w * .08, h * .2, w * .32, h * .17, 'symF', 1.5) + Pt(M(-w * .38, h * .3) + `H${f(-w * .02)}`, 'symT');
+  },
   /* people, seen from above, facing +y (where the feet point); the head shows their hair */
   standing(w, h, it) {
     const fx = w * .151, fw = w * .095, hy = -h * .146, r = Math.min(w * .17, h * .33);
@@ -679,6 +725,7 @@ function normalizeDoc(src) {
     if (!LIB[it.type] || LIB[it.type].op) continue;
     const ni = {id: take(it.id, 'i'), type: it.type, x: N(it.x), y: N(it.y), w: Math.max(2, N(it.w, 60)), h: Math.max(2, N(it.h, 60)), rot: N(it.rot), flip: !!it.flip, label: String(it.label ?? '').slice(0, 60)};
     if (it.type === 'stairs') ni.steps = clamp(Math.round(N(it.steps, ni.h / 25)), 2, 60);
+    if (LIB[it.type].mount) ni.mount = it.mount === 'stand' ? 'stand' : 'wall';
     if (LIB[it.type].person) {
       ni.style = personStyle(it.style); const ht = N(it.height, 0);
       ni.height = ht >= PERSON_LIMITS.min && ht <= PERSON_LIMITS.max ? ht : personDefaultHeight(ni.style, units); fitPerson(ni);
@@ -833,7 +880,7 @@ text{font-family:${FONT};paint-order:stroke;stroke:rgba(255,255,255,.92);stroke-
 .pvl{fill:none;stroke:${ACC};stroke-width:1.4;vector-effect:non-scaling-stroke}
 .pvd{fill:none;stroke:${ACC};stroke-width:1;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
 .pvr{fill:rgba(31,127,192,.08);stroke:${ACC};stroke-width:1.4;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
-.guide{stroke:${GUIDE};stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;fill:none}
+.guide{stroke:${GUIDE};stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;fill:none}.guide.fit{stroke:${ACC};stroke-width:1.5;stroke-dasharray:6 3}
 .snapm{fill:none;stroke:${GUIDE};stroke-width:1.6;vector-effect:non-scaling-stroke}
 .snapg{fill:${GUIDE}}
 .ghost{opacity:.6}.ghost.bad .sym,.ghost.bad .opJ,.ghost.bad .opLeaf,.ghost.bad .opArc,.ghost.bad .opWin,.ghost.bad .opDash,.ghost.bad .opPanel{stroke:#c0392b}
@@ -854,7 +901,7 @@ function itemSVG(it, cls = '') {
   const S = SYM[it.type] || SYM.box;
   return `<g class="it${cls}" transform="translate(${f(it.x)} ${f(it.y)}) rotate(${f(it.rot || 0)})${it.flip ? ' scale(-1 1)' : ''}">${S(it.w, it.h, it)}</g>`;
 }
-const showItem = (it, o) => { const c = LIB[it.type] ? LIB[it.type].cat : 3; return !(o.lay && ((o.lay.furniture === false && (c === 2 || c === 3)) || (o.lay.people === false && c === 4))); };
+const showItem = (it, o) => { const c = LIB[it.type] ? LIB[it.type].cat : 3; return !(o.lay && ((o.lay.furniture === false && isFurnCat(c)) || (o.lay.people === false && c === 4))); };
 function itemsSVG(d, o) { return d.items.filter(it => showItem(it, o)).map(it => itemSVG(it, o.sel.has(it.id) ? ' sel' : (o.hover === it.id ? ' hov' : ''))).join(''); }
 function wallsSVG(d, o, jm) {
   let all = '', top = '';
@@ -1047,6 +1094,8 @@ function overlaySVG(o, jm) {
     for (const [g1, g2] of q.guides || []) s += `<path class="guide" d="M${f(g1.x)} ${f(g1.y)}L${f(g2.x)} ${f(g2.y)}"/>`;
     s += snapMarker(q, px);
   }
+  const fitGuides = (drag?.type === 'move' && drag.moved) || drag?.type === 'iSize' ? drag.guides : tool === 'place' && cur.ghost && cur.inside ? cur.ghost.guides : null;
+  for (const [g1, g2] of fitGuides || []) s += `<path class="guide fit" d="M${f(g1.x)} ${f(g1.y)}L${f(g2.x)} ${f(g2.y)}"/>`;
   if (drag?.type === 'vertex' && drag.snapq) { for (const [g1, g2] of drag.snapq.guides || []) s += `<path class="guide" d="M${f(g1.x)} ${f(g1.y)}L${f(g2.x)} ${f(g2.y)}"/>`; s += snapMarker(drag.snapq, px); }
   return s;
 }
@@ -1106,6 +1155,70 @@ function snapPoint(p, ctx = {}) {
   if (bx) x = bx.x; if (by) y = by.y;
   const g = []; if (bx) g.push([P(bx.x, bx.y), P(x, y)]); if (by) g.push([P(by.x, by.y), P(x, y)]);
   return {x, y, k: bx || by ? 'align' : 'grid', guides: g};
+}
+/* ===== fitting objects =====
+   While you place or move an object, an edge that comes close to a wall's face, or to an edge of another object
+   lined up the same way, snaps onto it. Objects that normally stand against a wall (beds, desks, TVs…) also turn
+   to back onto the nearest wall as you place them. Hold Alt (Option on a Mac) to place freely; Snap in View turns it all off. */
+const fitOn = () => prefs.snap && !altDown;
+const fitTol = () => (penMode || matchMedia('(pointer: coarse)').matches ? 16 : 10) / view.s;
+const itemAxes = rot => { const r = (rot || 0) * D2R; return [P(Math.cos(r), Math.sin(r)), P(-Math.sin(r), Math.cos(r))]; };
+const halfAlong = (a, ux, uy, w, h) => Math.abs(dot(a, ux)) * w / 2 + Math.abs(dot(a, uy)) * h / 2;
+function snapAxis(a, b, p, ea, eb, skipId, tol) {   // the nearest snap for a box centred at p, moving along a
+  const pa = dot(p, a), pb = dot(p, b), lo = pa - ea, hi = pa + ea, blo = pb - eb, bhi = pb + eb;
+  let best = null;
+  const offer = (shift, v, kind, s0, s1) => {
+    if (Math.abs(shift) >= tol) return;
+    const better = !best || Math.abs(shift) < Math.abs(best.shift) - .01 || (Math.abs(Math.abs(shift) - Math.abs(best.shift)) <= .01 && kind === 'wall' && best.kind !== 'wall');
+    if (better) best = {shift, v, kind, s0, s1};
+  };
+  for (const w of doc.walls) {   // wall faces that run across this direction
+    if (Math.abs(dot(wU(w), a)) > .035) continue;
+    const A = wA(w), B = wB(w), c = dot(A, a), t = w.thickness / 2;
+    const s0 = Math.min(dot(A, b), dot(B, b)) - t, s1 = Math.max(dot(A, b), dot(B, b)) + t;
+    if (bhi < s0 - 1 || blo > s1 + 1) continue;   // not alongside this wall
+    if (pa >= c) offer(c + t - lo, c + t, 'wall', s0, s1); else offer(c - t - hi, c - t, 'wall', s0, s1);
+  }
+  for (const it of doc.items) {   // other objects lined up the same way
+    if (it.id === skipId || isPerson(it.type)) continue;
+    const [vx, vy] = itemAxes(it.rot), k = Math.abs(dot(vx, a)); if (k > .002 && k < .998) continue;
+    const ca = dot(P(it.x, it.y), a), cb = dot(P(it.x, it.y), b), ka = halfAlong(a, vx, vy, it.w, it.h), kb = halfAlong(b, vx, vy, it.w, it.h);
+    const o0 = ca - ka, o1 = ca + ka, b0 = cb - kb, b1 = cb + kb;
+    if (bhi >= b0 - 1 && blo <= b1 + 1) { offer(o1 - lo, o1, 'item', b0, b1); offer(o0 - hi, o0, 'item', b0, b1); }   // side by side, touching
+    if (Math.max(b0 - bhi, blo - b1) < 250) { offer(o0 - lo, o0, 'align', b0, b1); offer(o1 - hi, o1, 'align', b0, b1); }   // edges in line
+  }
+  return best;
+}
+/* raw: where the pointer puts the centre; grid: the same on the grid. Each direction snaps if it can, else keeps the grid. */
+function fitItem(raw, grid, w, h, rot, skipId) {
+  const [ux, uy] = itemAxes(rot), tol = fitTol(), hits = [];
+  let q = grid;
+  for (const [a, b, ea, eb] of [[ux, uy, w / 2, h / 2], [uy, ux, h / 2, w / 2]]) {
+    const probe = add(q, mul(a, dot(sub(raw, q), a)));
+    const s = snapAxis(a, b, probe, ea, eb, skipId, tol);
+    if (s) { q = add(probe, mul(a, s.shift)); hits.push({a, b, eb, s}); }
+  }
+  const guides = hits.map(({a, b, eb, s}) => {   // a line along the edges that now touch or line up
+    const pb = dot(q, b), s0 = Math.min(pb - eb, s.s0), s1 = Math.max(pb + eb, s.s1);
+    return [add(mul(a, s.v), mul(b, s0)), add(mul(a, s.v), mul(b, s1))];
+  });
+  return {c: q, guides};
+}
+/* the wall an object being placed would back onto, and how it sits there */
+function hugWall(wp, w, h, extraRot) {
+  let best = null;
+  for (const wl of doc.walls) {
+    const A = wA(wl), u = wU(wl), Lw = wLen(wl); if (Lw < 1) continue;
+    const t = dot(sub(wp, A), u); if (t < -5 || t > Lw + 5) continue;
+    const side = cross(u, sub(wp, A)) >= 0 ? 1 : -1, n = mul(perp(u), side), dn = Math.abs(dot(sub(wp, A), n));
+    if (dot(sub(wp, A), n) < 0) continue;
+    const rot = ((Math.atan2(-n.x, n.y) / D2R + extraRot) % 360 + 360) % 360, [ux, uy] = itemAxes(rot), en = halfAlong(n, ux, uy, w, h);
+    const reach = wl.thickness / 2 + en + Math.max(45, 36 / view.s);
+    if (dn > reach || (best && dn >= best.dn)) continue;
+    const st = snapStep(), ta = prefs.snap ? Math.round(t / st) * st : t, off = wl.thickness / 2 + en;
+    best = {dn, rot, c: add(add(A, mul(u, t)), mul(n, off)), grid: add(add(A, mul(u, ta)), mul(n, off))};
+  }
+  return best;
 }
 function gridSnap(p) { if (!prefs.snap || altDown) return P(p.x, p.y); const st = snapStep(); return P(Math.round(p.x / st) * st, Math.round(p.y / st) * st); }
 function snapFor(wp) {
@@ -1399,8 +1512,14 @@ function ghostFor(wp) {
     }
     return {op: 1, ok: false, x: wp.x, y: wp.y, width: W};
   }
-  const [w, h] = defSize(placeType), c = gridSnap(wp);
-  return {ok: true, x: c.x, y: c.y, w, h, rot: ghostState.rot, flip: ghostState.flip};
+  const [w, h] = defSize(placeType);
+  let c = gridSnap(wp), rot = ghostState.rot, guides = [];
+  if (fitOn()) {
+    const hug = lib.wall ? hugWall(wp, w, h, ghostState.rot) : null;
+    if (hug) rot = hug.rot;
+    const fit = fitItem(hug ? hug.c : wp, hug ? hug.grid : c, w, h, rot, null); c = fit.c; guides = fit.guides;
+  }
+  return {ok: true, x: c.x, y: c.y, w, h, rot, flip: ghostState.flip, guides};
 }
 function updateGhost() { cur.ghost = tool === 'place' ? ghostFor(cur.wp) : null; }
 function ghostSVG(g) {
@@ -1408,7 +1527,7 @@ function ghostSVG(g) {
     if (g.ok) { const w = byId(g.wallId); return w ? openingSVG({type: placeType, offset: g.offset, width: g.width, hinge: g.hinge, swing: g.swing}, w, ' ghost') : ''; }
     return `<g class="op ghost bad" transform="translate(${f(g.x)} ${f(g.y)})">${openingBody(placeType, g.width, doc.wallThickness)}</g>`;
   }
-  return itemSVG({type: placeType, x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot, flip: g.flip, steps: Math.round(g.h / 25), style: personStyle(prefs.personStyle)}, ' ghost');
+  return itemSVG({type: placeType, x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot, flip: g.flip, steps: Math.round(g.h / 25), style: personStyle(prefs.personStyle), mount: mountOf(placeType)}, ' ghost');
 }
 
 /* ================= pointer handling ================= */
@@ -1555,7 +1674,8 @@ function selDown(e, wp, sp) {
       drag = {type: 'opening', o, before: ser(), wall0: o.wallId, grab: fr ? dot(sub(wp, fr.a), fr.u) - o.offset : 0}; return;
     }
     const one = sel.size === 1 && h.id[0] === 'w' ? byId(h.id) : null;
-    drag = {type: 'move', start: wp, sp0: sp, mv: buildMove(), before: ser(), moved: false, normal: one ? perp(wU(one)) : null};
+    const lone = sel.size === 1 && h.id[0] === 'i' ? byId(h.id) : null;
+    drag = {type: 'move', start: wp, sp0: sp, mv: buildMove(), before: ser(), moved: false, normal: one ? perp(wU(one)) : null, fit: lone, c0: lone ? P(lone.x, lone.y) : null};
     return;
   }
   if (!e.shiftKey && sel.size) setSel([]);
@@ -1591,8 +1711,13 @@ function dragMove(e) {
         let k = dot(P(dx, dy), d.normal); if (prefs.snap && !altDown) { const st = snapStep(); k = Math.round(k / st) * st; }
         dx = d.normal.x * k; dy = d.normal.y * k;
       } else {
+        const rx = dx, ry = dy; d.guides = null;
         if (prefs.snap && !altDown) { const st = snapStep(); dx = Math.round(dx / st) * st; dy = Math.round(dy / st) * st; }
-        if (shiftDown) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+        if (d.fit && fitOn()) {   // one object on its own: let its edges find walls and other objects
+          const it = d.fit, fit = fitItem(add(d.c0, P(rx, ry)), add(d.c0, P(dx, dy)), it.w, it.h, it.rot, it.id);
+          dx = fit.c.x - d.c0.x; dy = fit.c.y - d.c0.y; d.guides = fit.guides;
+        }
+        if (shiftDown) { if (Math.abs(rx) > Math.abs(ry)) dy = 0; else dx = 0; }
       }
       applyMove(d.mv, dx, dy); setCursor(); break;
     }
@@ -1607,6 +1732,15 @@ function dragMove(e) {
       const it = d.it, q = rotP(sub(wp, d.F), -(it.rot || 0)); let nw = Math.max(5, q.x), nh = Math.max(5, q.y);
       if (shiftDown) { const k = Math.max(nw / d.w0, nh / d.h0); nw = d.w0 * k; nh = d.h0 * k; }
       else if (prefs.snap && !altDown) { const st = snapStep(); nw = Math.max(st, Math.round(nw / st) * st); nh = Math.max(st, Math.round(nh / st) * st); }
+      d.guides = null;
+      if (!shiftDown && fitOn()) {   // the edges being dragged stop at walls and at other objects' edges
+        const [ux, uy] = itemAxes(it.rot), tol = fitTol(), g = [], q0 = rotP(sub(wp, d.F), -(it.rot || 0));
+        const sx = snapAxis(ux, uy, add(d.F, add(mul(ux, q0.x), mul(uy, nh / 2))), 0, nh / 2, it.id, tol);
+        if (sx && q0.x + sx.shift > 5) { nw = q0.x + sx.shift; g.push([add(d.F, mul(ux, nw)), add(add(d.F, mul(ux, nw)), mul(uy, nh))]); }
+        const sy = snapAxis(uy, ux, add(d.F, add(mul(uy, q0.y), mul(ux, nw / 2))), 0, nw / 2, it.id, tol);
+        if (sy && q0.y + sy.shift > 5) { nh = q0.y + sy.shift; g.push([add(d.F, mul(uy, nh)), add(add(d.F, mul(uy, nh)), mul(ux, nw))]); }
+        d.guides = g;
+      }
       it.w = nw; it.h = nh; const c = add(d.F, rotP(P(nw / 2, nh / 2), it.rot || 0)); it.x = c.x; it.y = c.y;
       if (it.type === 'stairs') it.steps = Math.max(2, Math.round(nh / 25));
       break;
@@ -1742,6 +1876,7 @@ function placeAt(e, wp) {
       const it = {id: nid('i'), type: placeType, x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot, flip: g.flip, label: ''};
       if (placeType === 'stairs') it.steps = Math.max(2, Math.round(g.h / 25));
       if (isPerson(placeType)) { it.style = personStyle(prefs.personStyle); it.height = personDefaultHeight(it.style); fitPerson(it); }
+      if (LIB[placeType].mount) it.mount = mountOf(placeType);
       doc.items.push(it); id = it.id;
     }
   });
@@ -1844,7 +1979,7 @@ $('#typeinInput').addEventListener('keydown', e => { e.stopPropagation(); if (e.
 /* ================= keyboard ================= */
 window.addEventListener('keydown', e => {
   if (e.key === 'Shift') shiftDown = true;
-  if (e.key === 'Alt') { altDown = true; if (!drag) { cur.snap = snapFor(cur.wp); requestRender(); } }
+  if (e.key === 'Alt') { e.preventDefault(); altDown = true; if (!drag) { cur.snap = snapFor(cur.wp); updateGhost(); requestRender(); } else { dragMove(e); requestRender(); } }
   if (!$('#modal').hidden) { if (e.key === 'Escape') closeModal(null); return; }
   const t = e.target, inField = t && t.matches && t.matches('input,textarea,select');
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -1903,7 +2038,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => {
   if (e.key === 'Shift') shiftDown = false;
-  if (e.key === 'Alt') { altDown = false; if (!drag) { cur.snap = snapFor(cur.wp); requestRender(); } }
+  if (e.key === 'Alt') { altDown = false; if (!drag) { cur.snap = snapFor(cur.wp); updateGhost(); requestRender(); } else { dragMove(e); requestRender(); } }
   if (e.key === ' ') { spaceDown = false; setCursor(); }
 });
 window.addEventListener('blur', () => { shiftDown = altDown = spaceDown = false; setCursor(); });
@@ -1923,10 +2058,10 @@ function buildToolbar() {
   $('#tools').innerHTML = TOOLS.map(([id, n, k]) => `<button class="tool" data-tool="${id}" aria-pressed="false" title="${n} (${k})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${ICONS[id]}</svg>${n}<kbd>${k}</kbd></button>`).join('');
   let html = '';
   const st = personStyle(prefs.personStyle);
-  CATS.forEach((cn, ci) => {
+  CAT_ORDER.forEach(ci => { const cn = CATS[ci];
     html += ci === 4 ? `<div class="sech ppl"><span>${cn}</span><span class="seg sm" role="radiogroup" aria-label="Style">${STYLES.map(([v, n]) => `<button type="button" role="radio" data-style="${v}" aria-checked="${st === v}">${n}</button>`).join('')}</span></div><div class="lib">`
       : `<div class="sech">${cn}</div><div class="lib">`;
-    for (const [key, L0] of Object.entries(LIB)) if (L0.cat === ci) html += `<button class="libb" data-place="${key}" aria-pressed="false" title="${L0.person ? `${L0.n} (${st})` : L0.n}">${libThumb(key)}<span>${L0.n}</span></button>`;
+    for (const [key, L0] of Object.entries(LIB)) if (L0.cat === ci) html += `<button class="libb" data-place="${key}" aria-pressed="false" title="${L0.person ? `${L0.n} (${st})` : L0.mount ? `${L0.n} (${mountOf(key) === 'stand' ? 'on a stand' : 'on the wall'})` : L0.n}">${libThumb(key)}<span>${L0.n}</span></button>`;
     html += '</div>';
   });
   $('#library').innerHTML = html;
@@ -1935,23 +2070,38 @@ function buildToolbar() {
   document.querySelectorAll('[data-place]').forEach(b => b.addEventListener('click', () => { if (v3d) close3D(); if (tool === 'place' && placeType === b.dataset.place) setTool('select'); else setTool('place', b.dataset.place); }));
 }
 function setPersonStyle(v) {   // Male / Female for the next person placed; keeps the current tool and the palette's scroll position
-  prefs.personStyle = personStyle(v); savePrefs();
+  prefs.personStyle = personStyle(v); savePrefs(); refreshLibrary();
+}
+function setMount(t, v) {   // on the wall or on a stand, for the next TV or whiteboard placed
+  prefs.mounts = Object.assign({}, prefs.mounts, {[t]: v === 'stand' ? 'stand' : 'wall'}); savePrefs(); refreshLibrary();
+}
+function refreshLibrary() {
   const scroll = $('#left').scrollTop; buildToolbar(); $('#left').scrollTop = scroll;
   document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
   document.querySelectorAll('.libb').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.place === placeType)));
   updateGhost(); optsSig = ''; updateHint(); requestRender();
 }
+/* palette pictures of a TV and a whiteboard, seen from the front (from above they're just a line) */
+function mountThumb(key, m) {
+  let b;
+  if (key === 'tv') b = m === 'stand' ? R(-56, -66, 112, 64, 'symF', 3) + R(-4, -3, 8, 9, 'symF', 1) + R(-74, 6, 148, 34, 'sym', 3) + Pt(M(-74, 23) + 'H74', 'symT')
+    : Pt('M-82 -58V48M82 -58V48', 'symT') + R(-64, -40, 128, 72, 'symF', 3);
+  else b = m === 'stand' ? Pt('M-72 26V60M72 26V60', 'symL') + R(-82, 58, 22, 5, 'symB', 2) + R(60, 58, 22, 5, 'symB', 2) + R(-76, -64, 152, 92, 'sym', 3) + Pt(M(-46, 33) + 'H46', 'symL')
+    : Pt('M-90 -60V52M90 -60V52', 'symT') + R(-76, -46, 152, 86, 'sym', 3) + Pt(M(-46, 45) + 'H46', 'symL');
+  return `<svg viewBox="-92 -70 184 136" preserveAspectRatio="xMidYMid meet"><g class="it">${b}</g></svg>`;
+}
 function libThumb(key) {
   const Lb = LIB[key];
   if (Lb.person) return personThumb(key, personStyle(prefs.personStyle));
+  if (Lb.mount) return mountThumb(key, mountOf(key));
   if (Lb.op) {
     const W = Lb.w[0], t = 26, span = W + 50, wall = `<path fill="#262a30" d="M${-span / 2} ${-t / 2}H${-W / 2}V${t / 2}H${-span / 2}ZM${W / 2} ${-t / 2}H${span / 2}V${t / 2}H${W / 2}Z"/>`;
     const top = key === 'door' ? W + t / 2 + 4 : key === 'door2' ? W / 2 + t / 2 + 4 : t;
     const vh = Math.max(top + t / 2 + 6, (span + 8) * .5), vb = [-span / 2 - 4, (key === 'door' || key === 'door2') ? -top - 2 : -vh / 2, span + 8, vh];
     return `<svg viewBox="${vb.map(f).join(' ')}" preserveAspectRatio="xMidYMid meet">${wall}<g class="op">${openingBody(key, W, t)}</g></svg>`;
   }
-  const [w, h] = Lb.s[0], pad = Math.max(w, h) * .1;
-  return `<svg viewBox="${f(-w / 2 - pad)} ${f(-h / 2 - pad)} ${f(w + 2 * pad)} ${f(h + 2 * pad)}" preserveAspectRatio="xMidYMid meet"><g class="it">${SYM[key](w, h, {steps: Math.round(h / 25)})}</g></svg>`;
+  const m = Lb.mount ? mountOf(key) : null, [w, h] = Lb.mount ? Lb.mount[m][0] : Lb.s[0], pad = Math.max(w, h) * .1, ph = Math.max(h + 2 * pad, w * .3);
+  return `<svg viewBox="${f(-w / 2 - pad)} ${f(-ph / 2)} ${f(w + 2 * pad)} ${f(ph)}" preserveAspectRatio="xMidYMid meet"><g class="it">${SYM[key](w, h, {steps: Math.round(h / 25), mount: m})}</g></svg>`;
 }
 function setTool(t, pt = null) {
   if (inline) finishInline(true);
@@ -1981,6 +2131,8 @@ function renderToolOpts() {
     el.append(h('span', {class: 'tname'}, LIB[placeType].n));
     if (isPerson(placeType)) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Style'}, ...STYLES.map(([v, n]) =>
       h('button', {type: 'button', role: 'radio', 'aria-checked': String(personStyle(prefs.personStyle) === v), onclick: () => setPersonStyle(v)}, n))));
+    if (LIB[placeType].mount) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Mounting'}, ...MOUNTS.map(([v, n]) =>
+      h('button', {type: 'button', role: 'radio', 'aria-checked': String(mountOf(placeType) === v), onclick: () => setMount(placeType, v)}, n))));
     if (!LIB[placeType].op) el.append(h('button', {onclick: () => rotateSel(90), title: 'Rotate (E)'}, 'Rotate 90°'));
     el.append(h('button', {onclick: () => flipSel(false), title: 'Flip (F)'}, LIB[placeType].op ? 'Flip swing' : 'Mirror'));
     el.append(h('button', {onclick: () => setTool('select')}, 'Done'));
@@ -1998,7 +2150,7 @@ function updateHint() {
       else if (one && one.id[0] === 'w') s = 'Drag to slide the wall; walls joined at its corners stretch to follow. Click its length (or press Enter) to type a new one. Delete removes it.';
       else if (one && one.id[0] === 'o') s = 'Drag along the wall, or onto another wall. Drag the square ends to resize. F flips the swing, Shift+F the hinge side.';
       else if (one && one.id[0] === 'i' && isPerson(byId(one.id)?.type)) s = 'Drag to move. Q and E turn them 90° (Shift for 15°), F mirrors, Ctrl+D duplicates. Set their height in the panel.';
-      else if (one && one.id[0] === 'i') s = 'Drag to move. Q and E rotate 90° (Shift for 15°), F mirrors, drag the corner square to resize, Ctrl+D duplicates.';
+      else if (one && one.id[0] === 'i') s = 'Drag to move; it snaps against walls and other objects (hold Alt or Option to move freely). Q and E rotate, F mirrors, drag the corner square to resize.';
       else if (one && one.id[0] === 'r') s = 'Click the name to rename the room. Drag the name to move it, or a corner square to reshape the room.';
       else if (one && one.id[0] === 'd') s = 'Drag the middle square to move the dimension line, or the end dots to re-measure.';
       else s = `${sel.size} selected. Drag to move, arrow keys nudge, Delete removes.`;
@@ -2007,7 +2159,7 @@ function updateHint() {
     case 'room': s = draft ? 'Click to add points. Click the first point or press Enter to close the shape.' : 'Drag to draw a rectangular room, or type a size like 4 x 3. Click inside walls you have drawn to make that space a room. Click point by point for other shapes.'; break;
     case 'dim': s = !draft ? 'Click the first point to measure from. Corners, wall ends and door edges snap.' : !draft.b ? 'Click the second point. Shift keeps it straight.' : 'Move the pointer to set how far the line sits from the wall, then click.'; break;
     case 'text': s = 'Click where the label should go, then type.'; break;
-    case 'place': s = LIB[placeType]?.op ? 'Click on a wall to place it. The side you point at sets the swing. F flips, Shift+click places several.' : 'Click to place. Q and E rotate, F mirrors, Shift+click places several. Esc cancels.'; break;
+    case 'place': s = LIB[placeType]?.op ? 'Click on a wall to place it. The side you point at sets the swing. F flips, Shift+click places several.' : 'Click to place. It snaps against walls and other objects; hold Alt (Option on a Mac) to place it freely. Q and E rotate, F mirrors, Shift+click places several.'; break;
     case 'pan': s = 'Drag to move around the plan.'; break;
   }
   if (v3d) {
@@ -2143,6 +2295,13 @@ function panelPerson(p, it) {
     h('div', {class: 'btnrow'}, pbtn('Rotate 90°', () => rotateSel(90), '', 'E'), pbtn('Mirror', () => flipSel(false), '', 'F'), pbtn('Duplicate', duplicateSel, '', 'Ctrl+D'), pbtn('Delete', deleteSel, 'danger')));
   p.append(sec, h('div', {class: 'psec tips'}, h('p', {}, 'People are there for scale. They face the way their feet point; sitting figures go on a chair, sofa or bench.')));
 }
+/* switching a TV or whiteboard between the wall and a stand: its back stays where it is, the depth changes,
+   and the width follows too unless it was set by hand */
+function setItemMount(it, v) {
+  const old = it.mount === 'stand' ? 'stand' : 'wall', [ow, oh] = mountSize(it.type, old), [nw, nh] = mountSize(it.type, v);
+  if (Math.abs(it.w - ow) < .5) it.w = nw;
+  const d = (nh - it.h) / 2, r = (it.rot || 0) * D2R; it.x += -Math.sin(r) * d; it.y += Math.cos(r) * d; it.h = nh; it.mount = v;
+}
 function panelItem(p, it) {
   if (isPerson(it.type)) return panelPerson(p, it);
   const isSt = it.type === 'stairs';
@@ -2151,6 +2310,8 @@ function panelItem(p, it) {
     row('Width', lenInput(it.w, v => change(() => it.w = v), {min: 2})),
     row(isSt ? 'Length' : 'Depth', lenInput(it.h, v => change(() => { it.h = v; if (isSt) it.steps = Math.max(2, Math.round(v / 25)); }), {min: 2})),
     row('Rotation', numInput(it.rot || 0, v => change(() => it.rot = ((v % 360) + 360) % 360))));
+  if (LIB[it.type]?.mount) sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Mounting'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Mounting'}, ...MOUNTS.map(([v, n]) =>
+    h('button', {type: 'button', role: 'radio', 'aria-checked': String((it.mount || 'wall') === v), onclick: () => { if ((it.mount || 'wall') !== v) change(() => setItemMount(it, v)); }}, n)))), sec.children[2]);
   if (isSt) sec.append(row('Steps', numInput(it.steps || 12, v => change(() => it.steps = clamp(Math.round(v), 2, 60)))));
   sec.append(h('div', {class: 'btnrow'}, pbtn('Rotate 90°', () => rotateSel(90), '', 'E'), pbtn('Mirror', () => flipSel(false), '', 'F'), pbtn('Duplicate', duplicateSel, '', 'Ctrl+D'), pbtn('Delete', deleteSel, 'danger')));
   p.append(sec);
@@ -2523,12 +2684,13 @@ function showHelp() {
     h('p', {}, 'Wall (W): click each corner. While drawing, type a length (3.5, 350cm, 12\'6") and press Enter. Closing a loop adds a room; Enter, Esc or a double-click stops drawing. A new, empty drawing starts with the Wall tool, and the Walls / Room switch at the top changes between the two.'),
     h('p', {}, 'Wall lengths: click (or tap) a length on the plan and type a new one. The right-hand end of the wall moves (the lower end of an upright wall), and a rectangular room stays rectangular.'),
     h('p', {}, 'Room names: new rooms are called Room 1, Room 2 and so on. Select a room and click its name to rename it, double-click the room, or type in the panel.'),
-    h('p', {}, 'Doors, windows, stairs and furniture: choose one in the library, then click. Doors and windows attach to the nearest wall and cut an opening in it.'),
+    h('p', {}, 'Doors, windows, stairs and furniture: choose one in the library, then click. Doors and windows attach to the nearest wall and cut an opening in it. A TV or whiteboard can go on the wall or on a stand: choose in the bar at the top while placing it, or in the panel afterwards.'),
+    h('p', {}, 'Fitting objects: as you place, move or resize an object, its edges snap flush against walls and against the edges of other objects, and a dashed line shows what it lined up with. Objects that usually stand against a wall (beds, sofas, desks, bookshelves, kitchen units, TVs, whiteboards, cabinets…) turn to back onto the nearest wall as you place them; Q and E turn them from there. Hold Alt (Option on a Mac) to place or move freely, or untick Snap under View to switch snapping off.'),
     h('p', {}, 'Dimension (D): click two points, then click a third time to place the line. Wall lengths and room areas are shown automatically; turn them off in the panel on the right.'),
     h('h3', {}, 'Keyboard'),
     h('div', {class: 'keys'}, ...K('V W R D T H', 'Select, wall, room, dimension, text, pan'), ...K('Ctrl Z / Ctrl Shift Z', 'Undo / redo'), ...K('Ctrl S', 'Save in this browser'),
       ...K('Delete', 'Delete the selection'), ...K('Ctrl D', 'Duplicate'), ...K('Q / E', 'Rotate 90° (Shift for 15°)'), ...K('F / Shift F', 'Mirror or flip a door swing / hinge'),
-      ...K('Arrow keys', 'Nudge (Shift for 10×)'), ...K('Alt (hold)', 'Turn off snapping while you drag'), ...K('Space (hold)', 'Pan with the mouse'), ...K('0', 'Fit the drawing on screen'), ...K('G', 'Show or hide the grid')),
+      ...K('Arrow keys', 'Nudge (Shift for 10×)'), ...K('Alt / Option (hold)', 'Turn off snapping while you place, move or draw'), ...K('Space (hold)', 'Pan with the mouse'), ...K('0', 'Fit the drawing on screen'), ...K('G', 'Show or hide the grid')),
     h('h3', {}, 'Saving'),
     h('p', {}, 'Drawings are stored in this browser on this device, and your latest work is kept even if you close the tab.'),
     h('p', {}, 'Export → Drawing file downloads a .floorplan file. Import it (or drop it onto the page) on any device to add it to your drawings. Export → All saved drawings puts every drawing in one file, which is a good backup.'),
@@ -2618,7 +2780,7 @@ function wire() {
    The viewer lives in view3d.js and is loaded only when 3D is opened, so the editor never
    depends on it. It gets a plain copy of the drawing and can't change it. If it fails in any
    way, it is closed and the plan carries on. */
-const V3D_API = 4, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
+const V3D_API = 6, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
 let v3d = null, v3dLoading = null, v3dLast = null;   // v3dLast: how the 3D view was left, to pick up there next time
 const v3dKey = () => current.id || 'unsaved:' + doc.name;
 function v3dOptions() { return Object.assign({furniture: true, people: true, labels: true}, prefs.v3d || {}); }
@@ -2663,6 +2825,19 @@ function wallProfile(w, Lw) {
   return out.length ? out : [{s0: 0, s1: Lw, h: def}];
 }
 const heightOver = (prof, s0, s1) => prof.reduce((m, g) => g.s1 > s0 && g.s0 < s1 ? Math.max(m, g.h) : m, 0) || doc.ceilingHeight;
+/* what a small object stands on in 3D: the top of a desk, table, counter, workbench, file cabinet or box under its centre */
+const SURFACES = {desk: 76, table: 76, rtable: 76, counter: 90, ksink: 90, workbench: 91, filecab: 132, box: 45};
+function surfaceUnder(it) {
+  let top = 0;
+  for (const o of doc.items) {
+    if (o === it || !(o.type in SURFACES)) continue;
+    const q = rotP(sub(P(it.x, it.y), P(o.x, o.y)), -(o.rot || 0));
+    if (o.type === 'rtable') { if (Math.hypot(q.x, q.y) > Math.min(o.w, o.h) / 2 * .75) continue; }
+    else if (Math.abs(q.x) > o.w / 2 || q.y < -o.h / 2 || q.y > (o.type === 'desk' ? -o.h / 2 + o.h * .64 : o.h / 2)) continue;
+    top = Math.max(top, SURFACES[o.type]);
+  }
+  return top;
+}
 function model3D() {   // a plain, read-only copy of the drawing for the viewer
   const jm = jointMap(doc), walls = [], openings = [], profiles = new Map();
   for (const w of doc.walls) {
@@ -2689,7 +2864,7 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
   }
   return {api: V3D_API, defaultHeight: doc.ceilingHeight, walls, openings,
     rooms: doc.rooms.map(r => { const l = roomLabelPos(r); return {name: r.name, color: r.color, ceiling: roomCeiling(r), pts: r.pts.map(q => ({x: q.x, y: q.y})), label: {x: l.x, y: l.y}}; }),
-    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null}; })};
+    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, base: it.type === 'printer' ? surfaceUnder(it) : 0}; })};
 }
 const emptyFor3D = () => !(doc.walls.length || doc.rooms.length || doc.items.length);
 function set3DSwitch(on) { document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === on))); }
@@ -2806,7 +2981,7 @@ function init() {
 }
 init();
 window.__fp = {get doc() { return doc; }, view, sel, get tool() { return tool; }, parseLen, fmtLen, detectFaces, buildExport, buildExample, loadDoc, importFiles, readIndex,
-  open3D, close3D, model3D, setPersonStyle, personSize, get prefs() { return prefs; }, lengthLabelAt: (x, y) => { const w = wallLabelAt(P(x, y)); return w ? w.id : null; }, get v3d() { return v3d && v3d.ctrl; }, get v3dOpen() { return !!v3d; }, get histLength() { return hist.u.length; }};
+  open3D, close3D, model3D, setPersonStyle, personSize, get prefs() { return prefs; }, lengthLabelAt: (x, y) => { const w = wallLabelAt(P(x, y)); return w ? w.id : null; }, get ghost() { return cur.ghost; }, setSel: ids => { setSel(ids); requestRender(); }, get v3d() { return v3d && v3d.ctrl; }, get v3dOpen() { return !!v3d; }, get histLength() { return hist.u.length; }};
 })();
 </script>
 </body>
