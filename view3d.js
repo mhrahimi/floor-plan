@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const API = 8;
+  const API = 9;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -104,7 +104,7 @@
   }
   /* extrude a plan polygon from height z0 to z1; normals point outward whichever way it winds.
    * With smooth set, sides meeting at less than about 36 degrees share their normals, so curves look round. */
-  function prism(mesh, pts, z0, z1, col, topCol, smooth, pat) {
+  function prism(mesh, pts, z0, z1, col, topCol, smooth, pat, style) {   // style(nx, nz): [colour, pattern] for a side facing that way, or null
     pts = cleanPoly(pts);
     if (pts.length < 3 || !isFinite(z0) || !isFinite(z1) || !(z1 > z0)) return false;
     const A = area2(pts); if (!(Math.abs(A) > 1e-4)) return false;
@@ -114,12 +114,13 @@
       E.push(L < 1e-6 ? null : [s * dy / L, 0, -s * dx / L, L]);
     }
     const vn = (f, g) => (!smooth || !g || f[0] * g[0] + f[2] * g[2] < .81) ? f : (unit3([f[0] * f[3] + g[0] * g[3], 0, f[2] * f[3] + g[2] * g[3]]) || f);
-    const pk = 1 + (pat > 0 ? Math.round(pat) : 0), sc = v => pk === 1 ? v : [v[0] * pk, v[1] * pk, v[2] * pk];
     for (let i = 0; i < n; i++) {
       const f = E[i]; if (!f) continue;
+      const st = style ? style(f[0], f[2]) : null, ec = st ? st[0] : col, ep = st ? st[1] : pat;
+      const pk = 1 + (ep > 0 ? Math.round(ep) : 0), sc = v => pk === 1 ? v : [v[0] * pk, v[1] * pk, v[2] * pk];
       const a = pts[i], b = pts[(i + 1) % n], na = sc(vn(f, E[(i - 1 + n) % n])), nb = sc(vn(f, E[(i + 1) % n]));
-      mesh.vert([a.x, z0, a.y], na, col); mesh.vert([b.x, z0, b.y], nb, col); mesh.vert([b.x, z1, b.y], nb, col);
-      mesh.vert([a.x, z0, a.y], na, col); mesh.vert([b.x, z1, b.y], nb, col); mesh.vert([a.x, z1, a.y], na, col);
+      mesh.vert([a.x, z0, a.y], na, ec); mesh.vert([b.x, z0, b.y], nb, ec); mesh.vert([b.x, z1, b.y], nb, ec);
+      mesh.vert([a.x, z0, a.y], na, ec); mesh.vert([b.x, z1, b.y], nb, ec); mesh.vert([a.x, z1, a.y], na, ec);
     }
     for (const [i, j, k] of triangulate(pts)) {
       mesh.tri([pts[i].x, z1, pts[i].y], [pts[j].x, z1, pts[j].y], [pts[k].x, z1, pts[k].y], [0, 1, 0], topCol || col);
@@ -1087,13 +1088,21 @@
     const defH = clamp(+model.defaultHeight || 250, 50, 2000);
     const solid = new Mesh(), glass = new Mesh(), lines = new Mesh(), shade = new Mesh(), trim = new Mesh(), labels = [];   // trim: door and window details, kept out of the extent
     let skipped = 0, minH = Infinity, maxH = 0;
-    const P0 = (pts, z0, z1, col, top, pat) => { if (!prism(solid, pts, z0, z1, col, top, false, pat)) skipped++; };
+    const P0 = (pts, z0, z1, col, top, pat, style) => { if (!prism(solid, pts, z0, z1, col, top, false, pat, style)) skipped++; };
     const num = (v, d) => (v === null || v === undefined || !isFinite(+v)) ? d : +v;
     const wallCol = o => /^#?[0-9a-f]{6}$/i.test(String(o.color || '')) ? hex(o.color) : C.wall, wallPat = o => PATTERNS.indexOf(o.pattern) > 0 ? PATTERNS.indexOf(o.pattern) : 0;
-    for (const w of model.walls || []) for (const part of w.parts || []) {
-      const hh = clamp(num(part.h, defH), 50, 2000); minH = Math.min(minH, hh); maxH = Math.max(maxH, hh);
-      P0(part.poly, 0, hh, wallCol(w), C.wallTop, wallPat(w));
-      softShadow(shade, part.poly, 15, .13, .95, false);   // a little darkness on the floor along the foot of each wall
+    const sides = (o, n) => {   // the two faces of a wall in their own colours (n: the wall's left side); its ends as the left side
+      const F = o.faces; if (!F || !F.L || !F.R || !n || !isFinite(n.x) || !isFinite(n.y)) return null;
+      const L = [wallCol(F.L), wallPat(F.L)], R = [wallCol(F.R), wallPat(F.R)];
+      return (ex, ez) => { const d = ex * n.x + ez * n.y; return d > .5 ? L : d < -.5 ? R : null; };
+    };
+    for (const w of model.walls || []) {
+      for (const part of w.parts || []) {   // a part can carry its own finishes, where a side changes along the wall
+        const hh = clamp(num(part.h, defH), 50, 2000), src = part.faces ? part : w; minH = Math.min(minH, hh); maxH = Math.max(maxH, hh);
+        P0(part.poly, 0, hh, wallCol(src), C.wallTop, wallPat(src), sides(src, w.n));
+        if (!part.cut) softShadow(shade, part.poly, 15, .13, .95, false);   // a little darkness on the floor along the foot of each wall
+      }
+      for (const q of w.foot || []) softShadow(shade, q, 15, .13, .95, false);   // round parts cut where a finish changes: the whole piece
     }
     for (const op of model.openings || []) {
       const q = op.quad, c = op.center, u = op.u, n = op.n;
@@ -1103,8 +1112,8 @@
       const box = (map, x0, y0, x1, y1, z0, z1, col, mesh) => { if (!prism(mesh || trim, rect(x0, y0, x1, y1).map(map), z0, z1, col)) skipped++; };
       if (op.type === 'window') {
         const sill = clamp(num(op.sill, 90), 0, wallH), top = clamp(num(op.head, sill + 120), sill, wallH);
-        if (sill > .5) { P0(q, 0, sill, wallCol(op), C.sill, wallPat(op)); softShadow(shade, q, 15, .13, .95, false); }
-        if (top < wallH - .5) P0(q, top, wallH, wallCol(op), C.wallTop, wallPat(op));
+        if (sill > .5) { P0(q, 0, sill, wallCol(op), C.sill, wallPat(op), sides(op, n)); softShadow(shade, q, 15, .13, .95, false); }
+        if (top < wallH - .5) P0(q, top, wallH, wallCol(op), C.wallTop, wallPat(op), sides(op, n));
         if (top - sill > .5) {   // glass in a frame, a mullion on wide windows, and a sill board on each face
           const W = op.width / 2 - 1.5, a = [c.x - u.x * W, sill, c.y - u.y * W], b = [c.x + u.x * W, sill, c.y + u.y * W];
           glass.quad(a, b, [b[0], top, b[2]], [a[0], top, a[2]], [n.x, 0, n.y], C.glass);
@@ -1118,7 +1127,7 @@
         }
       } else {
         const top = clamp(num(op.head, Math.min(210, wallH * .86)), 10, wallH);   // head height of doors and openings
-        if (top < wallH - .5) P0(q, top, wallH, wallCol(op), C.wallTop, wallPat(op));
+        if (top < wallH - .5) P0(q, top, wallH, wallCol(op), C.wallTop, wallPat(op), sides(op, n));
         const W = op.width, map = at(op.hinge ? -1 : 1, op.swing ? -1 : 1);
         const leaf = (x0, y0, x1, y1, col, mesh) => box(map, x0, y0, x1, y1, 1, top - 1, col, mesh);
         const lever = (xa, xb, y) => {   // a rose and a lever on both faces of a leaf (faces at x = xa and xb), pointing to the hinge
@@ -1195,7 +1204,72 @@
    *   rects: [[u0, u1, z0, z1], ...]} — u from o, z up from the floor, both cm.
    * Slats on felt are built as real slats. Everything else (grooves, boards, raised panels, facets, bamboo, wood grain, pictures)
    * is worked out for each pixel by PANEL_FS from where on the panel it is. */
-  const PTYPES = ['slat', 'flute', 'print', 'shiplap', 'wainscot', 'geo', 'tri', 'facet', 'bamboo', 'image', 'planks'];
+  const PTYPES = ['slat', 'flute', 'print', 'shiplap', 'wainscot', 'geo', 'tri', 'facet', 'bamboo', 'image', 'planks', 'diamond', 'lines'];
+  const RELIEF = {diamond: 1, lines: 1};   // tiles whose relief comes from a drawn height map (see reliefMap)
+  /* Art3d tiles, traced from the maker's photos, in fractions of one tile (left to right, top to bottom).
+   * DIAMOND: 12 pyramids, each [apex, ...base corners]. LINES: raised bars, each [x1, y1, x2, y2, width]. */
+  const DIAMOND = [[[0.1038,0.0816],[0.002,0.002],[0.2666,0],[0.1649,0.3297],[0,0.2923]],[[0.4328,0.119],[0.3005,0.002],[0.6893,0.0034],[0.4722,0.4099],[0.1886,0.3433]],[[0.7313,0.2835],[0.7096,0.0068],[0.8039,0.3148],[0.4953,0.4079]],[[0.9688,0.0836],[0.7415,0.002],[0.9993,0.0034],[0.9973,0.3161],[0.8351,0.3229]],[[0.0244,0.5337],[0.002,0.3093],[0.1567,0.3589],[0.1153,0.4847],[0.1499,0.639],[0,0.6798]],[[0.3718,0.4752],[0.1866,0.3515],[0.4905,0.4487],[0.4885,0.5595],[0.1839,0.6411],[0.1323,0.4738]],[[0.7212,0.5269],[0.502,0.4371],[0.8026,0.3447],[0.8521,0.5078],[0.808,0.6322],[0.502,0.5472]],[[0.9539,0.4555],[0.8467,0.3515],[0.9959,0.3093],[0.9946,0.6832],[0.8412,0.6322],[0.8806,0.4963]],[[0.0339,0.9143],[0.002,0.7206],[0.1649,0.6764],[0.2598,0.9973],[0,0.9973]],[[0.2687,0.7138],[0.1967,0.6818],[0.5054,0.5894],[0.2924,0.9925]],[[0.5672,0.877],[0.5278,0.588],[0.8114,0.6547],[0.7313,0.9959],[0.3107,0.9946]],[[0.8976,0.9143],[0.8365,0.6662],[0.9993,0.7036],[0.9993,0.9993],[0.7347,0.9959]]];
+  const LINES = [[0.0898,0.1348,0.1934,-0.0059,0.0635],[0.0137,0.1094,0.1367,0.1465,0.0635],[0.1504,0.1445,0.1484,0.9883,0.0533],[0.1604,0.1567,0.3324,0.1976,0.0749],[0.0052,0.2585,0.1368,0.2241,0.0889],[0.0095,0.4177,0.1333,0.3806,0.0686],[0.0015,0.5884,0.4945,0.0823,0.0686],[0.4004,0.002,0.4961,0.0938,0.0635],[0.5742,0.0,0.4648,0.3438,0.0609],[0.4785,0.0898,0.6523,0.293,0.0609],[0.5664,0.3063,0.6163,0.2423,0.0711],[0.7236,0.0,0.71,0.2773,0.0508],[0.7676,0.0,0.7578,0.2773,0.0508],[0.8594,0.0,0.7578,0.9932,0.066],[0.8838,0.0645,0.9941,0.0977,0.0533],[0.8515,0.4723,1.0038,0.4148,0.0647],[0.6738,0.3438,0.7666,0.4609,0.0559],[0.1416,1.0697,0.5443,0.3665,0.0838],[0.2598,0.8617,0.5422,0.3701,0.0813],[0.1554,0.715,0.3255,0.6679,0.0673],[0.3093,0.7616,0.7167,0.8485,0.0609],[0.4297,0.582,0.7617,0.4707,0.0635],[0.3895,0.6261,0.6822,0.5415,0.0686],[0.7137,0.5113,0.6249,0.8076,0.0609],[0.584,0.8418,0.5566,0.9766,0.0508],[0.625,0.8418,0.5977,0.9766,0.0508],[0.0273,0.7643,0.1291,0.7279,0.0609],[0.0332,0.7773,0.123,0.8955,0.0508],[0.0117,0.9219,0.1309,0.9326,0.0698],[0.2852,0.8301,0.418,0.9883,0.0584],[0.8039,0.5612,0.9603,0.6523,0.0686],[0.8027,0.7344,0.9863,0.5586,0.0508],[0.8008,0.7812,0.7871,0.9932,0.0508],[0.8838,0.7051,0.8477,0.9932,0.0508],[0.9395,0.6396,0.9082,0.9932,0.0508],[0.79,0.8389,0.8672,0.8594,0.0508],[0.9111,0.8701,0.9854,0.8906,0.0508],[0.8008,0.7881,0.8828,0.708,0.0508],[0.9355,0.6562,0.9883,0.752,0.0508],[0.1426,0.4385,0.9883,0.2461,0.0863]];
+  /* a tile's height map, worked out once: RGBA, R and G the surface's slope (as a normal), B how much light reaches it, A its height.
+   * size in cm (one tile), depth in cm (how far the relief stands out) */
+  const reliefCache = new Map();
+  function reliefMap(kind, wcm, hcm, depth) {
+    const key = kind + ':' + wcm + ':' + hcm + ':' + depth; if (reliefCache.has(key)) return reliefCache.get(key);
+    const N = kind === 'lines' ? 1024 : 512, h = new Float32Array(N * N);
+    if (kind === 'diamond') {
+      for (const P of DIAMOND) {
+        const A = {x: P[0][0] * N, y: P[0][1] * N}, B = P.slice(1).map(q => ({x: q[0] * N, y: q[1] * N}));
+        let x0 = N, x1 = 0, y0 = N, y1 = 0; for (const q of B) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+        const tris = B.map((q, i) => { const r = B[(i + 1) % B.length], ar = (q.x - A.x) * (r.y - A.y) - (r.x - A.x) * (q.y - A.y); return {q, r, ar}; }).filter(o => Math.abs(o.ar) > 1e-6);
+        for (let y = Math.max(0, Math.floor(y0)); y < Math.min(N, Math.ceil(y1)); y++) for (let x = Math.max(0, Math.floor(x0)); x < Math.min(N, Math.ceil(x1)); x++) {
+          const px = x + .5, py = y + .5;
+          for (const {q, r, ar} of tris) {   // inside the facet (apex, q, r): its three weights are all positive
+            const wA = ((q.x - px) * (r.y - py) - (r.x - px) * (q.y - py)) / ar, wQ = ((r.x - px) * (A.y - py) - (A.x - px) * (r.y - py)) / ar, wR = 1 - wA - wQ;
+            if (wA >= -1e-6 && wQ >= -1e-6 && wR >= -1e-6) { h[y * N + x] = Math.max(h[y * N + x], depth * wA); break; }
+          }
+        }
+      }
+    } else {
+      const bev = Math.max(2, .7 / wcm * N);   // bevels about 7 mm wide
+      for (const [ax, ay, bx, by, bw] of LINES) {
+        const x1 = ax * N, y1 = ay * N, x2 = bx * N, y2 = by * N, w = bw * N, L = Math.hypot(x2 - x1, y2 - y1); if (L < 1) continue;
+        const ux = (x2 - x1) / L, uy = (y2 - y1) / L, cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, r = w / 2 + 1;
+        const X0 = Math.max(0, Math.floor(Math.min(x1, x2) - r)), X1 = Math.min(N, Math.ceil(Math.max(x1, x2) + r)), Y0 = Math.max(0, Math.floor(Math.min(y1, y2) - r)), Y1 = Math.min(N, Math.ceil(Math.max(y1, y2) + r));
+        for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+          const dx = x + .5 - cx, dy = y + .5 - cy, a = dx * ux + dy * uy, b = -dx * uy + dy * ux;
+          const k = Math.min(w / 2 - Math.abs(b), L / 2 - Math.abs(a)) / bev; if (k <= 0) continue;
+          const v = depth * Math.min(1, k); if (v > h[y * N + x]) h[y * N + x] = v;
+        }
+      }
+    }
+    // light that reaches a point: less in grooves next to tall relief (height against a blurred height), wrapping round the tile's edges
+    const blur = (src, r) => {
+      const tmp = new Float32Array(N * N), out = new Float32Array(N * N), n = 2 * r + 1;
+      for (let y = 0; y < N; y++) { let s = 0; for (let i = -r; i <= r; i++) s += src[y * N + ((i % N) + N) % N]; for (let x = 0; x < N; x++) { tmp[y * N + x] = s / n; s += src[y * N + (x + r + 1) % N] - src[y * N + ((x - r) % N + N) % N]; } }
+      for (let x = 0; x < N; x++) { let s = 0; for (let i = -r; i <= r; i++) s += tmp[(((i % N) + N) % N) * N + x]; for (let y = 0; y < N; y++) { out[y * N + x] = s / n; s += tmp[((y + r + 1) % N) * N + x] - tmp[(((y - r) % N + N) % N) * N + x]; } }
+      return out;
+    };
+    const rad = Math.max(2, Math.round(1.2 / wcm * N)), bl = blur(blur(h, rad), rad);
+    const img = new Uint8ClampedArray(N * N * 4), sx = wcm / N, sy = hcm / N;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x, hx = (h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N]) / (2 * sx), hy = (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) / (2 * sy);
+      const l = Math.hypot(hx, hy, 1), ao = Math.max(.45, Math.min(1, 1 - (bl[i] - h[i]) / depth * .9));
+      img[i * 4] = Math.round((-hx / l * .5 + .5) * 255); img[i * 4 + 1] = Math.round((-hy / l * .5 + .5) * 255);
+      img[i * 4 + 2] = Math.round(ao * 255); img[i * 4 + 3] = Math.round(h[i] / depth * 255);
+    }
+    const out = {N, data: img}; reliefCache.set(key, out); return out;
+  }
+  function reliefTexture(gl, map, aniso) {
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, map.N, map.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(map.data.buffer));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    return tex;
+  }
+  const reliefKey = fin => RELIEF[fin.type] ? 'relief:' + fin.type + ':' + fin.w + ':' + fin.h + ':' + fin.depth : '';
   const SLAT_BUDGET = 12000;   // slat pieces in a scene before the rest are drawn flat
   class PMesh {   // x y z, nx ny nz, u v (cm on the panel), kind, along-the-wall direction
     constructor() { this.v = []; }
@@ -1381,6 +1455,9 @@
     '  vec2 gr=m==rr.x?vec2(1.0/ap.x,0.0):m==rr.y?vec2(-1.0/(1.0-ap.x),0.0):m==rr.z?vec2(0.0,1.0/ap.y):vec2(0.0,-1.0/(1.0-ap.y));',
     '  gr*=D/cs;float hu=(gr.x-gr.y)*0.70711,hv=(gr.x+gr.y)*0.70711;float fu=max(fw(u),1e-4),fa=smoothstep(cs*0.12,cs*0.45,fu);',
     '  n=normalize(Nf-(U*hu+V*hv)*(1.0-fa));ao=mix(0.82+0.18*m,0.93,fa);c=uC1;',
+    ' }else if(t>11.5){',   // tiles with a drawn relief: slope, light and height from their map
+    '  if(uHT>0.5){vec4 R=texture2D(uI,vec2(u/uMd.x,-v/uMd.y));vec2 g2=R.rg*2.0-1.0;float nz=sqrt(max(0.0,1.0-dot(g2,g2)));',
+    '   n=normalize(U*g2.x-V*g2.y+Nf*nz);ao=R.b;c=uC1*(0.97+0.03*R.a);}else{c=uC1;}',
     ' }else if(t>10.5){',   // loose boards: each row starts somewhere else, each board its own tone, a few warm ones
     '  float r=floor(x/p),xc=x-r*p,L=max(hz?uMd.x:uMd.y,1.0),yy=y+h2(vec2(r,9.1))*L,b=floor(yy/L),yc=yy-b*L,id=r*53.0+b;',
     '  vec3 tn=mix(uC1,uC2,h2(vec2(id,1.3)))*(0.82+0.32*h2(vec2(id,4.7)));float hk=h2(vec2(id,8.2));if(hk>0.83)tn=uC1*vec3(1.22,1.06,0.9);else if(hk>0.7)tn=mix(uC1,vec3(0.74,0.65,0.53),0.6);',
@@ -1470,7 +1547,7 @@
           sw = {cv, gl, pp: panelProgram(gl, compile), buf: gl.createBuffer(), texs: new Map()};
         }
         const {cv, gl, pp} = sw, fin = panelFin(def), wain = fin.type === 'wainscot';
-        const span = opt.span || (wain ? fin.w * 1.08 : fin.type === 'image' ? clamp(fin.imgW * 1.5, 60, 300) : fin.type === 'planks' ? 140 : 90);
+        const span = opt.span || (wain ? fin.w * 1.08 : fin.type === 'image' ? clamp(fin.imgW * 1.5, 60, 300) : fin.type === 'planks' ? 140 : fin.type === 'lines' ? 110 : fin.type === 'diamond' ? 75 : 90);
         cv.width = W; cv.height = H;
         const vspan = span * H / W, cy = wain ? Math.max(fin.h / 2, vspan / 2) : vspan / 2 + 30;
         const pm = new PMesh(); coverFace(pm, {o: {x: -span / 2, y: 0}, u: {x: 1, y: 0}, n: {x: 0, y: 1}, rects: [[-span * .3, span * 1.3, 0, wain ? fin.h : cy + vspan]]}, fin, {left: 4000});
@@ -1482,7 +1559,11 @@
           drawCovers(gl, pp, [{buf: sw.buf, count: pm.count, fin, tex}], {mvp, light: SW_LIGHT, amb: .04, eye, px: 2 * Math.tan(fov / 2) / H});
           resolve(cv.toDataURL('image/jpeg', .9));
         };
-        if (fin.type === 'image' && fin.img) {
+        if (RELIEF[fin.type]) {
+          const key = 'relief:' + fin.type + ':' + fin.w + ':' + fin.h + ':' + fin.depth;
+          let t = sw.texs.get(key); if (!t) { t = reliefTexture(gl, reliefMap(fin.type, fin.w, fin.h, fin.depth), pp.aniso); sw.texs.set(key, t); }
+          draw(t);
+        } else if (fin.type === 'image' && fin.img) {
           const key = fin.img.length + ':' + fin.img.slice(-64), have = sw.texs.get(key);
           if (have) { draw(have); return; }
           const im = new Image(); im.onload = () => { try { const t = makeTexture(gl, im, pp.aniso); sw.texs.set(key, t); draw(t); } catch (e) { reject(e); } }; im.onerror = () => draw(null); im.src = fin.img;
@@ -1589,7 +1670,13 @@
     }
     function freeTextures() { if (!lost) for (const t of texs.values()) gl.deleteTexture(t); texs.clear(); }
     const picKey = fin => fin.img ? fin.img.length + ':' + fin.img.slice(-80) : '';
-    function textureFor(fin) {   // the texture of a picture finish; null until the picture has loaded
+    function textureFor(fin) {   // the texture of a picture finish (null until the picture has loaded), or of a tile's relief
+      const rk = reliefKey(fin);
+      if (rk) {
+        if (texs.has(rk)) return texs.get(rk);
+        if (lost) return null;
+        try { const t = reliefTexture(gl, reliefMap(fin.type, fin.w, fin.h, fin.depth), pp && pp.aniso); texs.set(rk, t); return t; } catch (e) { return null; }
+      }
       const key = picKey(fin); if (!key) return null;
       if (texs.has(key)) return texs.get(key);
       let p = pics.get(key);
@@ -1609,7 +1696,7 @@
       }
       if (pp) for (const c of scene.covers || []) {
         const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, c.data, gl.STATIC_DRAW);
-        coverBufs.push({buf: b, count: c.count, fin: c.fin, tex: c.fin.type === 'image' ? textureFor(c.fin) : null});
+        coverBufs.push({buf: b, count: c.count, fin: c.fin, tex: c.fin.type === 'image' || RELIEF[c.fin.type] ? textureFor(c.fin) : null});
       }
     }
     const measure = (() => { const c = document.createElement('canvas').getContext('2d'); if (c) c.font = '650 12.5px ' + FONT; return t => (c ? c.measureText(t).width : t.length * 7.4) + 16; })();
@@ -2092,5 +2179,5 @@
     };
   }
 
-  window.FP3D = {api: API, create, swatch, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts, loft, surface, slabRings, makeKit, ITEM, panelFin, coverFace, buildCovers, PMesh, PTYPES}};
+  window.FP3D = {api: API, create, swatch, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts, loft, surface, slabRings, makeKit, ITEM, panelFin, coverFace, buildCovers, PMesh, PTYPES, reliefMap}};
 })();
