@@ -6,14 +6,14 @@
  * Every event handler is guarded: if anything here fails, options.onError() is called and the
  * host closes the view; the editor keeps working.
  *
- * window.FP3D = { api, create(host, model, options) -> controller, counters }
+ * window.FP3D = { api, create(host, model, options) -> controller, swatch(finish, {w, h}) -> Promise of a JPEG data URL, counters }
  * Plan coordinates are centimetres with y pointing down the screen. In 3D, x stays x,
  * height is y, and the plan's y becomes z. Heights come from the drawing: each wall part has its own
  * height (the ceiling of the room it borders), doors carry their head height, windows their sill and head.
  */
 (function () {
   'use strict';
-  const API = 7;
+  const API = 8;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -1183,9 +1183,312 @@
     for (let z = Math.ceil(gz0 / step) * step; z <= gz1; z += step) { lines.vert([gx0, .3, z], [0, 1, 0], C.grid); lines.vert([gx1, .3, z], [0, 1, 0], C.grid); }
     const pack = m => { const a = new Float32Array(m.v); let bad = 0; for (let i = 0; i < a.length; i++) if (!isFinite(a[i])) { a[i] = 0; bad++; } return {data: a, count: m.count, bad}; };
     const S = pack(solid), G = pack(glass), L = pack(lines), D = pack(shade);
-    const H = maxH || defH;
-    return {solid: S, glass: G, lines: L, shade: D, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped, nonFinite: S.bad + G.bad + L.bad + D.bad,
+    const H = maxH || defH, cv = buildCovers(model);
+    return {solid: S, glass: G, lines: L, shade: D, covers: cv.covers, coverSkipped: cv.skipped, coverFlat: cv.flat, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped,
+      nonFinite: S.bad + G.bad + L.bad + D.bad + cv.covers.reduce((n, c) => n + c.bad, 0),
       box: {x0, x1, z0, z1, y0: 0, y1: H}, buildMs: performance.now() - t0};
+  }
+
+  /* ---------- wall panels and wallpaper ----------
+   * model.finishes: {id: {type, w, h (one panel, cm), t (thickness), col, col2, pitch, slat, depth, dir, grain, sheen, metal, frames, seam, vary, imgW, imgH, img}}
+   * model.panels: [{f: id, o: {x, y} (where the panel starts, on the wall's face), u: {x, y} (along the wall), n: {x, y} (out of the face),
+   *   rects: [[u0, u1, z0, z1], ...]} — u from o, z up from the floor, both cm.
+   * Slats on felt are built as real slats. Everything else (grooves, boards, raised panels, facets, bamboo, wood grain, pictures)
+   * is worked out for each pixel by PANEL_FS from where on the panel it is. */
+  const PTYPES = ['slat', 'flute', 'print', 'shiplap', 'wainscot', 'geo', 'tri', 'facet', 'bamboo', 'image', 'planks'];
+  const SLAT_BUDGET = 12000;   // slat pieces in a scene before the rest are drawn flat
+  class PMesh {   // x y z, nx ny nz, u v (cm on the panel), kind, along-the-wall direction
+    constructor() { this.v = []; }
+    vert(p, n, t, k, U) { this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], k, U[0], U[1], U[2]); }
+    get count() { return this.v.length / 12; }
+  }
+  function panelFin(f) {   // a finish with every number in range, whatever the model says
+    f = f || {};
+    const N = (v, d, a, b) => { v = +v; return isFinite(v) ? clamp(v, a, b) : d; };
+    const type = PTYPES.includes(f.type) ? f.type : 'flute', t = N(f.t, 1, .05, 30), pitch = N(f.pitch, 4, .3, 200);
+    return {type, t, pitch, slat: N(f.slat, pitch * .65, .1, pitch), depth: N(f.depth, Math.min(.5, t), 0, 30), dir: f.dir === 'h' ? 'h' : 'v',
+      w: N(f.w, 60, 1, 2000), h: N(f.h, 120, 1, 2000), col: f.col, col2: f.col2, grain: N(f.grain, 0, 0, 1), sheen: N(f.sheen, .15, 0, 1), metal: f.metal ? 1 : 0,
+      frames: Math.round(N(f.frames, 3, 1, 8)), seam: f.seam ? 1 : 0, vary: N(f.vary, .5, 0, 1), imgW: N(f.imgW, 50, 1, 2000), imgH: N(f.imgH, 50, 1, 2000),
+      img: typeof f.img === 'string' && /^data:image\//.test(f.img) ? f.img : null};
+  }
+  /* pieces of [a, b] between seams every M cm, with a small gap at each seam */
+  function seamSegs(a, b, M, gap) {
+    if (!(M > 0) || M >= 1500) return [[a, b]];
+    const out = []; let cur = a;
+    for (let j = Math.floor(a / M) + 1; j * M < b; j++) { const s = j * M; if (s - gap / 2 > cur) out.push([cur, s - gap / 2]); cur = Math.max(cur, s + gap / 2); }
+    if (b > cur) out.push([cur, b]);
+    return out.filter(s => s[1] - s[0] > .3);
+  }
+  /* one face of a wall: a box for each rectangle, and the slats on it. budget: {left} slat pieces still allowed */
+  function coverFace(pm, face, fin, budget) {
+    const ox = +face.o.x, oy = +face.o.y, ux = +face.u.x, uy = +face.u.y, nx = +face.n.x, ny = +face.n.y;
+    if (![ox, oy, ux, uy, nx, ny].every(isFinite)) return 0;
+    const U3 = [ux, 0, uy], N3 = [nx, 0, ny], mU = [-ux, 0, -uy], UP = [0, 1, 0], DN = [0, -1, 0];
+    const W = (u, z, d) => [ox + ux * u + nx * d, z, oy + uy * u + ny * d];
+    const quad = (a, b, c, d, n, ta, tb, tc, td, k) => {
+      pm.vert(a, n, ta, k, U3); pm.vert(b, n, tb, k, U3); pm.vert(c, n, tc, k, U3);
+      pm.vert(a, n, ta, k, U3); pm.vert(c, n, tc, k, U3); pm.vert(d, n, td, k, U3);
+    };
+    const box = (u0, u1, z0, z1, d0, d1, kf, ks) => {
+      if (!(u1 - u0 > .02 && z1 - z0 > .02 && d1 - d0 > .002)) return;
+      quad(W(u0, z0, d1), W(u1, z0, d1), W(u1, z1, d1), W(u0, z1, d1), N3, [u0, z0], [u1, z0], [u1, z1], [u0, z1], kf);
+      quad(W(u0, z0, d0), W(u0, z0, d1), W(u0, z1, d1), W(u0, z1, d0), mU, [u0, z0], [u0 + .01, z0], [u0 + .01, z1], [u0, z1], ks);
+      quad(W(u1, z0, d1), W(u1, z0, d0), W(u1, z1, d0), W(u1, z1, d1), U3, [u1, z0], [u1 + .01, z0], [u1 + .01, z1], [u1, z1], ks);
+      quad(W(u0, z1, d1), W(u1, z1, d1), W(u1, z1, d0), W(u0, z1, d0), UP, [u0, z1], [u1, z1], [u1, z1 + .01], [u0, z1 + .01], ks);
+      if (z0 > .3) quad(W(u0, z0, d0), W(u1, z0, d0), W(u1, z0, d1), W(u0, z0, d1), DN, [u0, z0], [u1, z0], [u1, z0 + .01], [u0, z0 + .01], ks);
+    };
+    const rects = (face.rects || []).filter(r => Array.isArray(r) && r.length === 4 && r.every(isFinite) && r[1] - r[0] > .2 && r[3] - r[2] > .2);
+    let n = 0;
+    for (const [u0, u1, z0, z1] of rects) {
+      if (fin.type !== 'slat') { box(u0, u1, z0, z1, 0, fin.t, 0, 2); n++; continue; }
+      const D = Math.min(fin.depth, fin.t - .05), Tb = Math.max(.05, fin.t - D), p = fin.pitch, s = fin.slat, g = p - s, hz = fin.dir === 'h';
+      const a0 = hz ? z0 : u0, a1 = hz ? z1 : u1, l0 = hz ? u0 : z0, l1 = hz ? u1 : z1;
+      const segs = seamSegs(l0, l1, hz ? fin.w : fin.h, .4);
+      const k0 = Math.floor((a0 - g / 2) / p), k1 = Math.ceil((a1 - g / 2) / p);
+      const pieces = Math.max(0, k1 - k0) * segs.length;
+      if (D < .05 || pieces > budget.left) { box(u0, u1, z0, z1, 0, fin.t, 4, 2); n++; if (D >= .05) budget.flat = true; continue; }   // too many to build: drawn flat
+      budget.left -= pieces;
+      box(u0, u1, z0, z1, 0, Tb, 1, 3); n++;
+      for (let k = k0; k <= k1; k++) {
+        const x0 = Math.max(a0, k * p + g / 2), x1 = Math.min(a1, k * p + g / 2 + s); if (x1 - x0 < .25) continue;
+        for (const [b0, b1] of segs) { if (hz) box(b0, b1, x0, x1, Tb, fin.t, 0, 2); else box(x0, x1, b0, b1, Tb, fin.t, 0, 2); n++; }
+      }
+    }
+    return n;
+  }
+  /* groups of faces by finish, ready to draw */
+  function buildCovers(model) {
+    const defs = model.finishes && typeof model.finishes === 'object' ? model.finishes : {}, groups = new Map(), budget = {left: SLAT_BUDGET};
+    let skipped = 0;
+    for (const face of model.panels || []) {
+      if (!face || !face.o || !face.u || !face.n || !defs[face.f]) { skipped++; continue; }
+      let g = groups.get(face.f);
+      if (!g) { g = {id: face.f, fin: panelFin(defs[face.f]), mesh: new PMesh()}; groups.set(face.f, g); }
+      try { coverFace(g.mesh, face, g.fin, budget); } catch (e) { skipped++; }
+    }
+    const out = [];
+    for (const g of groups.values()) {
+      if (!g.mesh.count) continue;
+      const a = new Float32Array(g.mesh.v); let bad = 0; for (let i = 0; i < a.length; i++) if (!isFinite(a[i])) { a[i] = 0; bad++; }
+      out.push({id: g.id, fin: g.fin, data: a, count: g.mesh.count, bad});
+    }
+    return {covers: out, skipped, flat: !!budget.flat};
+  }
+  /* the uniforms that describe one finish */
+  function finUniforms(fin) {
+    const T = PTYPES.indexOf(fin.type) + 1, c1 = hex(fin.col || 'c8a37a'), c2 = hex(fin.col2 || fin.col || '2b2622');
+    return {T, c1: c1.slice(0, 3), c2: c2.slice(0, 3), G: [fin.pitch, fin.slat, fin.depth, fin.dir === 'h' ? 1 : 0], M: [fin.w, fin.h, fin.grain, fin.sheen],
+      X: [fin.metal, fin.frames, fin.seam, fin.vary], IS: [fin.imgW, fin.imgH]};
+  }
+  const PANEL_VS = 'attribute vec3 aP;attribute vec3 aN;attribute vec2 aT;attribute float aK;attribute vec3 aU;uniform mat4 uM;' +
+    'varying vec3 vW;varying vec3 vN;varying vec2 vT;varying float vK;varying vec3 vU;' +
+    'void main(){vW=aP;vN=aN;vT=aT;vK=aK;vU=aU;gl_Position=uM*vec4(aP,1.0);}';
+  /* kinds: 0 the face (or a slat's front), 1 felt between slats, 2 the sides of the face layer or a slat, 3 the felt's edges, 4 slats drawn flat */
+  const PANEL_GLSL = [
+    'varying vec3 vW;varying vec3 vN;varying vec2 vT;varying float vK;varying vec3 vU;',
+    'uniform vec3 uL;uniform float uA;uniform vec3 uE;uniform float uPx;uniform float uTy;uniform vec3 uC1;uniform vec3 uC2;',
+    'uniform vec4 uG;uniform vec4 uMd;uniform vec4 uX;uniform sampler2D uI;uniform vec2 uIS;uniform float uHT;',
+    '#ifdef HAVE_D',
+    'float fw(float x){return fwidth(x);}',
+    '#else',
+    'float fw(float x){return uPx*distance(vW,uE);}',
+    '#endif',
+    'float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}',
+    'float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h2(i),h2(i+vec2(1.0,0.0)),f.x),mix(h2(i+vec2(0.0,1.0)),h2(i+vec2(1.0,1.0)),f.x),f.y);}',
+    // wood: x across the board, y along it (cm), b which board, f how many cm a pixel covers
+    'vec3 wood(vec3 c,float x,float y,float b,float f){',
+    ' vec3 col=c*(1.0+(h2(vec2(b,1.7))-0.5)*0.2*uX.w);float g=uMd.z;if(g<0.01)return col;',
+    ' float fade=smoothstep(0.12,0.9,f);',
+    ' float w=vn(vec2(x*0.16+b*7.13,y*0.010+b*3.71))*3.4+vn(vec2(x*0.7+b,y*0.045))*0.6;',
+    ' float r=fract(x*0.42+w+b*0.37);float band=smoothstep(0.0,0.12,r)*smoothstep(1.0,0.6,r);',
+    ' float fib=vn(vec2(x*6.0+b*11.0,y*0.12));float knot=smoothstep(0.82,1.0,vn(vec2(x*0.35+b*5.0,y*0.03)));',
+    ' float k=mix(1.0-0.24*(1.0-band)-0.07*fib-0.12*knot,0.9,fade);',
+    ' float dk=1.0-k;return mix(col,col*(1.0-dk*vec3(0.88,1.0,1.18)),g);}',
+    // how much key light reaches a point in a groove: dl and dr from the steps on its two sides; sl how far a step's shadow reaches
+    'float gapLight(float dl,float dr,float sl){return 1.0-max(smoothstep(-0.1,0.1,-sl-dl),smoothstep(-0.1,0.1,sl-dr));}',
+    // 1 in a groove of width g at the end of each period p, smoothed over f, its share far away
+    'float groove(float xc,float p,float g,float f){float gc=p-g*0.5;float d=min(abs(xc-gc),xc+g*0.5);float m=1.0-smoothstep(g*0.5-f,g*0.5+f,d);return mix(m,g/p,smoothstep(p*0.2,p*0.5,f));}',
+    // raised-panel moulding height at a point of a frame [r.x,r.z]x[r.y,r.w]
+    'float wH(vec2 q,vec4 r){float d=min(min(q.x-r.x,r.z-q.x),min(q.y-r.y,r.w-q.y));',
+    ' if(d<0.0)return 0.0;if(d<1.1)return 0.24*sin(3.1416*d/1.1);if(d<1.7)return 0.0;if(d<4.3)return mix(-0.14,0.16,(d-1.7)/2.6);return 0.16;}',
+    'void main(){',
+    ' vec3 Nf=normalize(vN),U=normalize(vU),V=vec3(0.0,1.0,0.0);bool hz=uG.w>0.5;vec3 A=hz?V:U;vec3 B=hz?U:V;',
+    ' float u=vT.x,v=vT.y,x=hz?v:u,y=hz?u:v;',
+    ' float p=max(uG.x,0.1),s=clamp(uG.y,0.0,p),D=uG.z,g=p-s,f=max(fw(x),1e-4),far=smoothstep(p*0.15,p*0.5,f);',
+    ' vec3 c=uC1,n=Nf;float sh=1.0,ao=1.0,k=vK,t=uTy,spec=uMd.w;',
+    ' float sl=D*dot(uL,A)/max(dot(uL,Nf),0.08);',
+    ' if(k>1.5&&k<3.5){',   // edges of a panel or a slat
+    '  if(t<1.5&&k<2.5){float xs=x-g*0.5,b=floor(xs/p);c=mix(wood(uC1,xs-b*p,y,b,f)*0.9,mix(uC1,uC2*0.62,g/p),smoothstep(p*0.3,p*0.8,max(fw(y),f)));}else if(t<1.5){c=uC2;}else{c=uC1*0.86;}',
+    ' }else if(t<1.5&&k<0.5){',   // the front of a slat
+    '  float xs=x-g*0.5,b=floor(xs/p),xc=xs-b*p;c=wood(uC1,xc,y,b,f);float e=min(xc,s-xc);c*=mix(0.84,1.0,smoothstep(0.0,0.09+f,e));',
+    '  c=mix(c,mix(uC1,uC2*0.62,g/p),smoothstep(p*0.3,p*0.8,f));',
+    ' }else if(t<1.5&&k<1.5){',   // felt between slats: darker deep in the gap, and in the slats' shadow
+    '  float fz=1.0-smoothstep(0.05,0.4,f);c=uC2*(0.95+(vn(vec2(x,y)*7.0)*0.6+vn(vec2(x,y)*17.0)*0.4-0.5)*0.16*fz);float xs=x-g*0.5,b=floor(xs/p),xc=xs-b*p;',
+    '  if(xc<s){ao=0.5;}else{float dl=xc-s,dr=p-xc;ao=mix(0.42,1.0,smoothstep(0.0,D*1.3+0.15,min(dl,dr)));sh=gapLight(dl,dr,sl);}',
+    '  float fs=smoothstep(p*0.3,p*0.8,f);c=mix(c,mix(uC1,uC2*0.62,g/p),fs);ao=mix(ao,1.0,fs);sh=mix(sh,1.0,fs);',
+    ' }else if(t<4.5||t>8.5&&t<9.5||k>3.5){',   // ribs: slats drawn flat, peel-and-stick slats, prints, boards, bamboo
+    '  bool bam=t>8.5,prt=t>2.5&&t<3.5;float xs=k>3.5?x-g*0.5:x;float b=floor(xs/p),xc=xs-b*p;',
+    '  float m=groove(xc,p,g,f);',
+    '  vec3 face=wood(uC1,xc,y,b,f);',
+    '  if(bam){',   // bamboo: strips of different tones, fibres, a node every so often
+    '   face*=1.0+(h2(vec2(b,4.2))-0.5)*0.16+(vn(vec2(xc*7.0,y*0.035+b*9.0))-0.5)*0.1*(1.0-far);',
+    '   float L=34.0+h2(vec2(b,2.0))*22.0,ny=mod(y+h2(vec2(b,3.0))*L,L),nd=abs(ny-L*0.5);',
+    '   float node=1.0-smoothstep(0.3,0.75+fw(y),nd);face=mix(face,face*0.74+uC2*0.12,node*(1.0-far));',
+    '   n=normalize(Nf-B*(nd<0.75?sign(ny-L*0.5)*0.35*node:0.0)*(1.0-far));',
+    '  }',
+    '  float dl=xc-s,dr=p-xc;float gao=mix(0.5,1.0,smoothstep(0.0,D*1.5+0.12,min(dl,dr)));',
+    '  vec3 gc=k>3.5?uC2:uC2*(prt?mix(0.72,1.0,smoothstep(0.0,g*0.6,dl)):1.0);',
+    '  c=mix(face,gc,m);',
+    '  if(!prt){',
+    '   float rb=bam?s*0.5:min(0.22,s*0.25),sp=0.0;',
+    '   if(bam){if(xc<s)sp=D*3.1416/s*cos(3.1416*xc/s);}else{if(xc<rb)sp=D/rb;else if(xc>s-rb&&xc<s)sp=-D/rb;}',
+    '   n=normalize(n-A*sp*(1.0-far));',
+    '   ao=mix(1.0,gao,m);sh=mix(1.0,gapLight(dl,dr,sl),m);',
+    '  }',
+    ' }else if(t<5.5){',   // raised-panel wainscot, painted
+    '  float mw=uMd.x,mh=uMd.y,nf=max(uX.y,1.0),mg=min(7.6,mw*0.08);float mx=mod(u,mw),my=v-floor(v/mh)*mh;',
+    '  float fwd=(mw-(nf+1.0)*mg)/nf;float i=clamp(floor((mx-mg*0.5)/(fwd+mg)),0.0,nf-1.0);',
+    '  vec4 r=vec4(mg+i*(fwd+mg),mg,mg+i*(fwd+mg)+fwd,mh-mg);vec2 q=vec2(mx,my);float e=0.06;',
+    '  float hx=(wH(q+vec2(e,0.0),r)-wH(q-vec2(e,0.0),r))/(2.0*e),hy=(wH(q+vec2(0.0,e),r)-wH(q-vec2(0.0,e),r))/(2.0*e);',
+    '  float fu=max(fw(u),1e-4),fa=smoothstep(0.4,1.6,fu);',
+    '  n=normalize(Nf-(U*hx+V*hy)*(1.0-fa));float hh=wH(q,r);ao=mix(1.0,0.78,smoothstep(0.0,-0.12,hh)*(1.0-fa));',
+    '  c=uC1*(0.985+0.03*vn(vec2(u,v)*3.0));',
+    ' }else if(t<6.5){',   // geometric slats: diamonds in the middle, straight runs in the corners
+    '  float mw=uMd.x,mh=uMd.y,R=mw*0.5;vec2 q=vec2(mod(u,mw)/mw*2.0-1.0,mod(v,mh)/mh*2.0-1.0);float dd=abs(q.x)+abs(q.y);',
+    '  float lc,reg;vec2 gd;',
+    '  if(dd<1.0){lc=dd*R*0.70711;gd=vec2(q.x<0.0?-1.0:1.0,q.y<0.0?-1.0:1.0)*0.70711;reg=1.0+(q.x<0.0?0.0:1.0)+(q.y<0.0?0.0:2.0);}',
+    '  else if(q.x*q.y>0.0){lc=u;gd=vec2(1.0,0.0);reg=7.0;}else{lc=v;gd=vec2(0.0,1.0);reg=9.0;}',
+    '  float f2=max(fw(lc),1e-4),b=floor(lc/p),xc=lc-b*p;float m=groove(xc,p,g,f2);',
+    '  float be=abs(dd-1.0)*R*0.70711;m=max(m,(1.0-smoothstep(g*0.5-f2,g*0.5+f2,be))*(1.0-smoothstep(p*0.2,p*0.5,f2)));',
+    '  float al=dot(vec2(u,v),vec2(-gd.y,gd.x));c=mix(wood(uC1,xc,al,b+reg*31.0,f2),uC2,m);',
+    '  float rb=min(0.2,s*0.25),sp=xc<rb?D/rb:(xc>s-rb&&xc<s?-D/rb:0.0);vec3 G=U*gd.x+V*gd.y;',
+    '  n=normalize(Nf-G*sp*(1.0-smoothstep(p*0.15,p*0.5,f2)));ao=mix(1.0,0.6,m);',
+    ' }else if(t<7.5){',   // tiles of fine ridges, each tile split on a diagonal, the two halves running different ways
+    '  float mw=uMd.x;vec2 tc=vec2(u,v)/mw,ti=floor(tc),q=tc-ti;float h1=h2(ti+vec2(3.1,7.7)),h3=h2(ti+vec2(9.2,1.3));',
+    '  float dg=h1>0.5?(q.x+q.y-1.0):(q.x-q.y);float side=dg>0.0?1.0:0.0;',
+    '  float ds=mod(floor(h3*4.0)+side*(1.0+floor(h2(ti+vec2(5.0,5.0))*3.0)),4.0);',
+    '  vec2 gd=ds<0.5?vec2(1.0,0.0):ds<1.5?vec2(0.0,1.0):ds<2.5?vec2(0.70711,0.70711):vec2(0.70711,-0.70711);',
+    '  float lc=dot(vec2(u,v),gd),f2=max(fw(lc),1e-4),b=floor(lc/p),xc=lc-b*p,m=groove(xc,p,g,f2),fa=smoothstep(p*0.06,p*0.3,f2);',
+    '  float sp=xc<s?D*3.1416/s*cos(3.1416*xc/s):0.0;vec3 G=U*gd.x+V*gd.y;n=normalize(Nf-G*sp*(1.0-fa));',
+    '  float be=min(min(q.x,1.0-q.x),min(q.y,1.0-q.y))*mw,bd=abs(dg)*mw*0.70711,ff=max(fw(u),1e-4);',
+    '  float edge=max(1.0-smoothstep(0.12-ff,0.12+ff,be),1.0-smoothstep(0.1-ff,0.1+ff,bd))*(1.0-smoothstep(0.3,1.0,ff));',
+    '  vec3 Lt=normalize(uL-Nf*dot(uL,Nf)+vec3(1e-4));float an=abs(dot(G,Lt));',
+    '  c=mix(uC1*(0.84+0.34*an+(h1-0.5)*0.06),uC2,max(m*0.75,edge));ao=mix(1.0,0.6,max(m,edge));',
+    ' }else if(t<8.5){',   // faceted 3D tiles: four-sided pyramids with the peak off centre, on a lattice turned 45 degrees
+    '  float mw=uMd.x,cs=mw*0.35355;vec2 r=vec2(u+v,v-u)*0.70711/cs;vec2 ci=floor(r),q=r-ci;',
+    '  vec2 key=vec2(mod(ci.x+ci.y,4.0),mod(ci.x-ci.y,4.0));vec2 ap=vec2(0.22,0.22)+vec2(h2(key+0.7),h2(key+5.3))*0.56;',
+    '  vec4 rr=vec4(q.x/ap.x,(1.0-q.x)/(1.0-ap.x),q.y/ap.y,(1.0-q.y)/(1.0-ap.y));float m=min(min(rr.x,rr.y),min(rr.z,rr.w));',
+    '  vec2 gr=m==rr.x?vec2(1.0/ap.x,0.0):m==rr.y?vec2(-1.0/(1.0-ap.x),0.0):m==rr.z?vec2(0.0,1.0/ap.y):vec2(0.0,-1.0/(1.0-ap.y));',
+    '  gr*=D/cs;float hu=(gr.x-gr.y)*0.70711,hv=(gr.x+gr.y)*0.70711;float fu=max(fw(u),1e-4),fa=smoothstep(cs*0.12,cs*0.45,fu);',
+    '  n=normalize(Nf-(U*hu+V*hv)*(1.0-fa));ao=mix(0.82+0.18*m,0.93,fa);c=uC1;',
+    ' }else if(t>10.5){',   // loose boards: each row starts somewhere else, each board its own tone, a few warm ones
+    '  float r=floor(x/p),xc=x-r*p,L=max(hz?uMd.x:uMd.y,1.0),yy=y+h2(vec2(r,9.1))*L,b=floor(yy/L),yc=yy-b*L,id=r*53.0+b;',
+    '  vec3 tn=mix(uC1,uC2,h2(vec2(id,1.3)))*(0.82+0.32*h2(vec2(id,4.7)));float hk=h2(vec2(id,8.2));if(hk>0.83)tn=uC1*vec3(1.22,1.06,0.9);else if(hk>0.7)tn=mix(uC1,vec3(0.74,0.65,0.53),0.6);',
+    '  vec3 face=wood(tn,xc,yy,id,f)*(1.0+(vn(vec2(xc*1.5,yy*0.06+id))-0.5)*0.2*(1.0-smoothstep(0.3,1.0,f)));',
+    '  float fy=max(fw(y),1e-4),mj=groove(xc,p,g,f),ej=(1.0-smoothstep(g*0.5-fy,g*0.5+fy,min(yc,L-yc)))*(1.0-smoothstep(L*0.2,L*0.5,fy)),m=max(mj,ej);',
+    '  c=mix(face,uC2*0.3,m);n=normalize(Nf+A*(h2(vec2(id,6.6))-0.5)*0.06*(1.0-far));',
+    '  ao=mix(1.0,0.55,m);sh=mix(1.0,gapLight(xc-s,p-xc,sl),mj);',
+    ' }else{',   // a picture, repeated at its real size
+    '  c=uHT>0.5?texture2D(uI,vec2(u/uIS.x,1.0-v/uIS.y)).rgb:uC1;',
+    ' }',
+    ' if(uX.z>0.5&&t>1.5&&t<9.5&&k<0.5){',   // where one panel meets the next
+    '  float fu=max(fw(u),1e-4),fv=max(fw(v),1e-4),du=abs(mod(u+uMd.x*0.5,uMd.x)-uMd.x*0.5),dv=abs(mod(v+uMd.y*0.5,uMd.y)-uMd.y*0.5);',
+    '  float se=max((1.0-smoothstep(0.08-fu,0.08+fu,du))*step(0.5,v),(1.0-smoothstep(0.08-fv,0.08+fv,dv))*step(0.5,v))*(1.0-smoothstep(0.4,1.2,max(fu,fv)));',
+    '  c*=1.0-0.3*se;',
+    ' }',
+    ' float d=max(dot(n,uL),0.0)*sh,fl=max(dot(n,vec3(-0.55,0.25,-0.8)),0.0);',
+    ' float aof=1.0-0.14*(1.0-smoothstep(0.0,28.0,vW.y))*(1.0-abs(n.y));',
+    ' float lit=min(1.0,0.57+0.32*d+0.07*fl+0.11*(0.5+0.5*n.y)+uA)*aof*ao;',
+    ' vec3 Vd=normalize(uE-vW),H=normalize(uL+Vd);float nh=max(dot(n,H),0.0);',
+    ' vec3 col;',
+    ' if(uX.x>0.5){float fr=pow(1.0-max(dot(n,Vd),0.0),3.0);col=c*lit*0.9+c*(1.4*pow(nh,22.0)*sh+0.3*fr)+vec3(0.1)*pow(nh,60.0)*sh;}',
+    ' else{col=c*lit+vec3(1.0)*pow(nh,mix(10.0,60.0,spec))*spec*0.28*sh*ao;}',
+    ' gl_FragColor=vec4(col,1.0);',
+    '}'].join('\n');
+  const makePanelFS = deriv => (deriv ? '#extension GL_OES_standard_derivatives : enable\n#define HAVE_D 1\n' : '') +
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' + PANEL_GLSL;
+  /* a texture from a picture, resampled to a power of two so it can repeat */
+  function makeTexture(gl, img, aniso) {
+    const S = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height) > 700 ? 1024 : 512;
+    const cv = document.createElement('canvas'); cv.width = S; cv.height = S; cv.getContext('2d').drawImage(img, 0, 0, S, S);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, cv);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    return tex;
+  }
+  /* the panel program and how to draw a group with it; shared by the viewer and the swatch maker */
+  function panelProgram(gl, compile) {
+    const deriv = !!gl.getExtension('OES_standard_derivatives');
+    let fs;
+    try { fs = compile(gl.FRAGMENT_SHADER, makePanelFS(deriv)); } catch (e) { if (!deriv) throw e; fs = compile(gl.FRAGMENT_SHADER, makePanelFS(false)); }
+    const vs = compile(gl.VERTEX_SHADER, PANEL_VS), p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p); gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('3D panel program failed: ' + gl.getProgramInfoLog(p));
+    const U = n => gl.getUniformLocation(p, n), A = n => gl.getAttribLocation(p, n);
+    return {p, attr: {P: A('aP'), N: A('aN'), T: A('aT'), K: A('aK'), U: A('aU')},
+      u: {M: U('uM'), L: U('uL'), A: U('uA'), E: U('uE'), Px: U('uPx'), Ty: U('uTy'), C1: U('uC1'), C2: U('uC2'), G: U('uG'), Md: U('uMd'), X: U('uX'), I: U('uI'), IS: U('uIS'), HT: U('uHT')},
+      aniso: gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')};
+  }
+  function drawCovers(gl, pp, list, view) {   // list: [{buf, count, fin, tex}]
+    gl.useProgram(pp.p);
+    gl.uniformMatrix4fv(pp.u.M, false, view.mvp); gl.uniform3fv(pp.u.L, view.light); gl.uniform1f(pp.u.A, view.amb || 0);
+    gl.uniform3fv(pp.u.E, view.eye); gl.uniform1f(pp.u.Px, view.px); gl.uniform1i(pp.u.I, 0);
+    const a = pp.attr, on = [a.P, a.N, a.T, a.K, a.U].filter(l => l >= 0);
+    for (const l of on) gl.enableVertexAttribArray(l);
+    for (const g of list) {
+      if (!g.buf || !g.count) continue;
+      const q = finUniforms(g.fin);
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
+      if (a.P >= 0) gl.vertexAttribPointer(a.P, 3, gl.FLOAT, false, 48, 0);
+      if (a.N >= 0) gl.vertexAttribPointer(a.N, 3, gl.FLOAT, false, 48, 12);
+      if (a.T >= 0) gl.vertexAttribPointer(a.T, 2, gl.FLOAT, false, 48, 24);
+      if (a.K >= 0) gl.vertexAttribPointer(a.K, 1, gl.FLOAT, false, 48, 32);
+      if (a.U >= 0) gl.vertexAttribPointer(a.U, 3, gl.FLOAT, false, 48, 36);
+      gl.uniform1f(pp.u.Ty, q.T); gl.uniform3fv(pp.u.C1, q.c1); gl.uniform3fv(pp.u.C2, q.c2);
+      gl.uniform4fv(pp.u.G, q.G); gl.uniform4fv(pp.u.Md, q.M); gl.uniform4fv(pp.u.X, q.X); gl.uniform2fv(pp.u.IS, q.IS);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.tex || null); gl.uniform1f(pp.u.HT, g.tex ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, g.count);
+    }
+    for (const l of on) gl.disableVertexAttribArray(l);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+  /* pictures of finishes for the library: one small WebGL canvas, kept and reused */
+  let sw = null;
+  const SW_LIGHT = (() => { const v = [0.36, 0.56, 0.75], l = Math.hypot(...v); return v.map(x => x / l); })();
+  function swatch(def, opt) {
+    opt = opt || {};
+    return new Promise((resolve, reject) => {
+      try {
+        const W = Math.round(opt.w || 240), H = Math.round(opt.h || 160);
+        if (!sw || sw.gl.isContextLost()) {
+          const cv = document.createElement('canvas'), gl = cv.getContext('webgl', {antialias: true, preserveDrawingBuffer: true, alpha: false}) || cv.getContext('experimental-webgl', {antialias: true, preserveDrawingBuffer: true, alpha: false});
+          if (!gl) { reject(new Error('nowebgl')); return; }
+          const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+          sw = {cv, gl, pp: panelProgram(gl, compile), buf: gl.createBuffer(), texs: new Map()};
+        }
+        const {cv, gl, pp} = sw, fin = panelFin(def), wain = fin.type === 'wainscot';
+        const span = opt.span || (wain ? fin.w * 1.08 : fin.type === 'image' ? clamp(fin.imgW * 1.5, 60, 300) : fin.type === 'planks' ? 140 : 90);
+        cv.width = W; cv.height = H;
+        const vspan = span * H / W, cy = wain ? Math.max(fin.h / 2, vspan / 2) : vspan / 2 + 30;
+        const pm = new PMesh(); coverFace(pm, {o: {x: -span / 2, y: 0}, u: {x: 1, y: 0}, n: {x: 0, y: 1}, rects: [[-span * .3, span * 1.3, 0, wain ? fin.h : cy + vspan]]}, fin, {left: 4000});
+        gl.bindBuffer(gl.ARRAY_BUFFER, sw.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pm.v), gl.STATIC_DRAW);
+        const draw = tex => {
+          gl.viewport(0, 0, W, H); gl.clearColor(.93, .93, .91, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+          const eye = [-span * .3, cy + span * .2, span * 1.55], fov = 2 * Math.atan((vspan * .5) / (span * 1.55)) * .94;
+          const mvp = mul(perspective(fov, W / H, 10, 2000), lookAt(eye, [0, cy, 0], [0, 1, 0]));
+          drawCovers(gl, pp, [{buf: sw.buf, count: pm.count, fin, tex}], {mvp, light: SW_LIGHT, amb: .04, eye, px: 2 * Math.tan(fov / 2) / H});
+          resolve(cv.toDataURL('image/jpeg', .9));
+        };
+        if (fin.type === 'image' && fin.img) {
+          const key = fin.img.length + ':' + fin.img.slice(-64), have = sw.texs.get(key);
+          if (have) { draw(have); return; }
+          const im = new Image(); im.onload = () => { try { const t = makeTexture(gl, im, pp.aniso); sw.texs.set(key, t); draw(t); } catch (e) { reject(e); } }; im.onerror = () => draw(null); im.src = fin.img;
+        } else draw(null);
+      } catch (e) { reject(e); }
+    });
   }
 
   /* ---------- matrices (column-major, like WebGL expects) ---------- */
@@ -1249,6 +1552,8 @@
     counters.created++; counters.contextsCreated++;
 
     let prog = null, loc = null, bufs = {}, scene = null, cam = null, destroyed = false, failed = false, lost = false, raf = 0, patterns = false;   // patterns: the GPU can draw wall patterns
+    let pp = null, coverBufs = [];   // the program for wall panels, and a buffer for each finish
+    const pics = new Map(), texs = new Map();   // pictures used by finishes, by key, and their textures
     let labelEls = [], fitted = false, cssW = 0, cssH = 0, lastMVP = null, lastView = null;
     const ptrs = new Map(); let mode = null, pinch0 = null, press = null, lastTap = null, gesture = null;
     /* two ways to look: the overview orbits a point ('orbit'); walking puts your eyes 1.6 m above the floor ('walk') */
@@ -1276,13 +1581,35 @@
       loc = {P: gl.getAttribLocation(prog, 'aP'), N: gl.getAttribLocation(prog, 'aN'), C: gl.getAttribLocation(prog, 'aC'),
         M: gl.getUniformLocation(prog, 'uM'), L: gl.getUniformLocation(prog, 'uL'), F: gl.getUniformLocation(prog, 'uFlat'), A: gl.getUniformLocation(prog, 'uA')};
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      pp = null; try { pp = panelProgram(gl, shader); } catch (e) { pp = null; try { console.warn('3D wall panels are off:', e); } catch (_) {} }   // without it, walls show plain
     }
-    function freeBuffers() { for (const k in bufs) { if (bufs[k] && !lost) gl.deleteBuffer(bufs[k]); } bufs = {}; }
+    function freeBuffers() {
+      for (const k in bufs) { if (bufs[k] && !lost) gl.deleteBuffer(bufs[k]); } bufs = {};
+      for (const c of coverBufs) if (c.buf && !lost) gl.deleteBuffer(c.buf); coverBufs = [];
+    }
+    function freeTextures() { if (!lost) for (const t of texs.values()) gl.deleteTexture(t); texs.clear(); }
+    const picKey = fin => fin.img ? fin.img.length + ':' + fin.img.slice(-80) : '';
+    function textureFor(fin) {   // the texture of a picture finish; null until the picture has loaded
+      const key = picKey(fin); if (!key) return null;
+      if (texs.has(key)) return texs.get(key);
+      let p = pics.get(key);
+      if (!p) {
+        p = {img: new Image(), ok: false}; pics.set(key, p);
+        p.img.onload = guard(() => { p.ok = true; if (!lost && scene) { for (const c of coverBufs) if (picKey(c.fin) === key) c.tex = textureFor(c.fin); requestDraw(); } });
+        p.img.src = fin.img;
+      }
+      if (!p.ok || lost) return null;
+      try { const t = makeTexture(gl, p.img, pp && pp.aniso); texs.set(key, t); return t; } catch (e) { return null; }
+    }
     function upload() {
       freeBuffers();
       for (const k of ['solid', 'glass', 'lines', 'shade']) {
         if (!scene[k].count) continue;
         const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, scene[k].data, gl.STATIC_DRAW); bufs[k] = b;
+      }
+      if (pp) for (const c of scene.covers || []) {
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, c.data, gl.STATIC_DRAW);
+        coverBufs.push({buf: b, count: c.count, fin: c.fin, tex: c.fin.type === 'image' ? textureFor(c.fin) : null});
       }
     }
     const measure = (() => { const c = document.createElement('canvas').getContext('2d'); if (c) c.font = '650 12.5px ' + FONT; return t => (c ? c.measureText(t).width : t.length * 7.4) + 16; })();
@@ -1381,6 +1708,10 @@
       };
       gl.disable(gl.BLEND); gl.depthMask(true);
       if (bufs.solid) { gl.uniform1f(loc.F, 0); bind(bufs.solid); gl.drawArrays(gl.TRIANGLES, 0, scene.solid.count); }
+      if (pp && coverBufs.length) {   // panels and wallpaper on the walls, then back to the main program
+        drawCovers(gl, pp, coverBufs, {mvp, light: LIGHT, amb: v.amb || 0, eye: v.e, px: 2 * Math.tan(v.fov / 2) / Math.max(1, canvas.height)});
+        gl.useProgram(prog);
+      }
       if (bufs.lines) { gl.uniform1f(loc.F, 1); bind(bufs.lines); gl.drawArrays(gl.LINES, 0, scene.lines.count); }
       if (bufs.shade) {   // soft shadows: blended over the floor, nudged toward the eye so they never flicker
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -1650,7 +1981,7 @@
     });
     const onKeyUp = e => { keys.delete((e.key || '').toLowerCase()); };
     const onBlur = () => keys.clear();
-    const onLost = e => { e.preventDefault(); lost = true; bufs = {}; prog = null; try { o.onLost && o.onLost(); } catch (_) {} };
+    const onLost = e => { e.preventDefault(); lost = true; bufs = {}; coverBufs = []; texs.clear(); prog = null; pp = null; try { o.onLost && o.onLost(); } catch (_) {} };
     const onRestored = guard(() => { lost = false; initGL(); upload(); try { o.onRestored && o.onRestored(); } catch (_) {} requestDraw(); });
 
     canvas.addEventListener('pointerdown', onDown);
@@ -1698,7 +2029,7 @@
       window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
       window.removeEventListener('resize', onResize);
       if (ro) ro.disconnect();
-      try { if (!lost) { freeBuffers(); if (prog) gl.deleteProgram(prog); } const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (_) {}
+      try { if (!lost) { freeBuffers(); freeTextures(); if (prog) gl.deleteProgram(prog); if (pp) gl.deleteProgram(pp.p); } const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (_) {}
       canvas.width = 1; canvas.height = 1; canvas.remove(); labelBox.remove(); spot.remove();
       counters.destroyed++; counters.contextsReleased++;
     }
@@ -1732,7 +2063,8 @@
       get destroyed() { return destroyed; },
       /* for tests and troubleshooting */
       stats() {
-        return {patterns, triangles: scene.solid.count / 3, glassTriangles: scene.glass.count / 3, shadeTriangles: scene.shade.count / 3, gridLines: scene.lines.count / 2, labels: scene.labels.length,
+        return {patterns, panels: !!pp, covers: (scene.covers || []).map(c => ({type: c.fin.type, triangles: c.count / 3, picture: !!(coverBufs.find(b => b.fin === c.fin) || {}).tex})),
+          coverFlat: !!scene.coverFlat, coverSkipped: scene.coverSkipped || 0, triangles: scene.solid.count / 3, glassTriangles: scene.glass.count / 3, shadeTriangles: scene.shade.count / 3, gridLines: scene.lines.count / 2, labels: scene.labels.length,
           skipped: scene.skipped, nonFinite: scene.nonFinite, empty: scene.empty, wallHeight: scene.H, heights: {min: scene.minH, max: scene.H}, box: Object.assign({}, scene.box),
           buildMs: Math.round(scene.buildMs * 10) / 10, canvas: [canvas.width, canvas.height], lost, mode: nav, blockers: blockers.length, busy: !!(tween || fly || keys.size)};
       },
@@ -1760,5 +2092,5 @@
     };
   }
 
-  window.FP3D = {api: API, create, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts, loft, surface, slabRings, makeKit, ITEM}};
+  window.FP3D = {api: API, create, swatch, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts, loft, surface, slabRings, makeKit, ITEM, panelFin, coverFace, buildCovers, PMesh, PTYPES}};
 })();

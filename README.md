@@ -35,6 +35,33 @@ Use the **Plan / 3D** switch in the bottom-left corner of the canvas.
 - **Heights of objects**: every object that can sensibly vary has a typical height you can change in the panel (a standing desk, a taller bookshelf, a lower sofa, a higher worktop), with a link back to the typical height. Wall shelves, TVs, whiteboards, pegboards and your own objects also have a height off the floor. Taller bookshelves get more shelves and taller file cabinets more drawers; a desk's chair stays the same. Printers and 3D printers stand on the desk, table, counter or bench under them, at its height.
 - **Custom objects**: a library section with a Bambu Lab H2C and an Anker M5 3D printer (at their real sizes, 492 × 514 × 626 mm and 502 × 438 × 470 mm), wall shelves, and a pegboard on the wall or on a stand. New object makes your own: name, shape (box, rounded or cylinder), colour, size, height and height off the floor, and whether it lines up against walls. Your objects are kept in this browser for every drawing; each placed object carries its own copy, so a drawing looks the same wherever it's opened. Edit… (while placing) changes one in the library or removes it, and selecting a placed one lets you add it to your library or update the library's version.
 - **Wall colours and patterns**: a finish for the whole drawing (Walls, in the panel with nothing selected) and for any wall or set of walls: a colour from the swatches or any colour, and a pattern (brick, concrete block, wood panels, shiplap, tiles, stripes). In the plan, finished walls show their colour, an outline and a hatch; in 3D, the pattern is drawn on the wall faces and fades smoothly with distance. Walls without a finish stay dark in the plan as before.
+- **Your own paint colours**: the **+** after the colour swatches saves a paint colour by brand, name and code (for example Benjamin Moore Chantilly Lace OC-65) with its hex value. It joins the swatches for walls in all your drawings in this browser.
+- **Wall panels and wallpaper**: select one or more walls and choose **Add panels or wallpaper**. Nineteen products come with the app, with the sizes, colours, construction and price each shop listed on 30 Nov 2026: the fifteen you linked, then four more chosen as the best of the rest of the wall panel research for value and quality, marked as such in the library:
+
+  | Brand | Panel | Shop |
+  |---|---|---|
+  | MURdesign | Decora Teak (printed, 48 × 96 in) | Home Depot |
+  | MURdesign | Shiplap, Primed White (48 × 97 in) | Home Depot |
+  | MURdesign | Mirage Wainscot, Primed White (48 × 32 in) | Home Depot |
+  | MSI | Modern Slat, Blonde (24 × 24 in) | Home Depot |
+  | YU LI 3DH | PVC Slat, Oak (15.75 × 118 in) | Amazon.ca |
+  | AKUMAX | Extra-Thick Slat, Classic Oak (23.6 × 47.2 in) | Amazon.ca |
+  | STICKEEP | 3D Wood Slat, Brown (12 × 120 in) | Amazon.ca |
+  | Art3d | Acoustic Slat, Toasted Coconut (23.6 × 47 in) | Amazon.ca |
+  | WOWSTAR | PVC Slat, Walnut (15.74 × 48 in) | Amazon.ca |
+  | Artika | Sonolok, Oak & Black (23.6 × 23.6 in) | Costco |
+  | Home Decorators | Geometric Acoustic, Blonde (23.6 × 23.6 in) | Home Depot |
+  | Home Decorators | Acoustic Slat, Teak (23.6 × 23.6 in) | Home Depot |
+  | WOWSTAR | 3D Slat Tiles, Antique Copper (19.7 × 19.7 in) | Amazon.ca |
+  | Art3d | Diamond 3D Tiles, Matt White (11.8 × 11.8 in) | Amazon.ca |
+  | Art3d | Bamboo Panel, Carbonized (48 × 96 in) | Amazon.ca |
+  | Artika | Sonofold, Oak & Black (23.6 × 96 in), **Best value** | Costco |
+  | TONOR | Acoustic Slat, Oak (23.6 × 47.2 in), **Top rated** | Amazon.ca |
+  | Zenwood | Heritage, White Oak (22.5 × 96 in), **Premium** | Ceramed |
+  | HDG | Weathered Hardwood Boards (3 7/8 in × 4 ft), **Real wood** | Home Depot |
+
+  For each wall you choose the side (named after the room it faces), whether it goes to the ceiling or part way up (the Mirage wainscot starts at its own 32 in), and the whole wall or part of it. The panel then shows how much area it covers and how many panels or packs that is, with 10% for cutting. In the plan it's a strip of its colour on that face; in 3D, acoustic slats are real slats standing off their felt, and grooves, boards (loose boards staggered, each its own tone), raised panels, faceted tiles, bamboo strips and wood grain are drawn on the surface, with a seam where one panel meets the next. Doors keep their casings clear, windows their sill boards, and a wall ending against a panelled one breaks the panels there.
+- **Importing panels and wallpaper**: in the same library, **Import a panel** makes your own from a style (slats on felt, peel-and-stick slats, printed, shiplap, loose boards in mixed tones, raised-panel wainscot, geometric slats, ridged triangle tiles, faceted tiles, bamboo), its size, thickness, colours, slat and gap widths, relief, direction, wood grain and surface, with a live preview. **Import wallpaper** takes a picture of one repeat of a pattern (or a straight-on photo of a panel) and how big that piece is on the wall; it's repeated at that size in 3D. **Copy** on any product starts your own version of it. Your own are kept in this browser for all drawings; each drawing that uses one carries a copy, and exported drawing files carry their pictures. **Export yours** and **Import a file** move them to another browser.
 - **Objects**: furniture is modelled to typical sizes (a sofa seat about 45 cm up, a dining chair seat about 47 cm, worktops at 90 cm, a desk at 76 cm), with rounded cushions, tapered legs, drawer and door fronts with handles, sinks and baths sunk into their tops, taps, burners and grates, and people with rounded limbs. Soft shadows where things meet the floor, and a little shading along the foot of each wall, help them sit in the room. Plans with a lot of objects are drawn with a little less detail so they stay quick.
 - **It's a preview only.** The 3D view can't change your drawing: editing shortcuts don't work while it's open. Edits made in the side panel, and undo or redo, show up in 3D straight away. Picking a drawing tool switches back to the plan.
 - **It stays out of the way.** `view3d.js` is only downloaded the first time 3D is opened, so the editor starts just as fast as before. If the 3D view can't run (for example the browser has WebGL turned off), it says so and the plan carries on normally. To hide the 3D button completely, untick **Show the 3D preview** under View in the right-hand panel.

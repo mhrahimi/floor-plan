@@ -213,6 +213,51 @@ input.bad{border-color:var(--danger)!important;background:#fff5f5!important}
 .dcard .acts button{border:0;background:transparent;border-radius:6px;padding:4px 7px;font-size:12px;color:var(--ink-2)}
 .dcard .acts button:hover{background:var(--chrome);color:var(--ink)}
 .dcard .acts .open{margin-right:auto;font-weight:600;color:var(--ink)}
+.fadd{width:100%;margin:2px 0 4px}
+.seg.segw button{height:auto;min-height:28px;padding:4px 6px;line-height:1.2;overflow-wrap:anywhere}
+.fpic{font-size:12px}
+.fcur{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--rule);border-radius:10px;background:#fff;padding:6px;text-align:left;cursor:pointer;margin:2px 0 6px}
+.fcur:hover{border-color:#b9bec4}
+.fcurimg{width:66px;height:44px;border-radius:6px;object-fit:cover;flex:none;display:block}
+.fcur span{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.fcur small{color:var(--muted);font-size:11.5px}.fcur b{color:var(--ink);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcur .chg{color:var(--accent-ink)}
+.fqty{font-size:12px;color:var(--muted);margin:6px 0;line-height:1.45}
+.flinks{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.flinks a{color:var(--accent-ink);font-size:12px}
+.swadd{display:grid;place-items:center;background:#fff;color:var(--ink-2);font-size:16px;line-height:1;border-style:dashed;cursor:pointer}
+.fgal h3{font-size:13px;margin:6px 0 8px;color:var(--ink)}.fgal h3:not(:first-child){margin-top:18px}
+.fgal>p{margin:-4px 0 10px;font-size:12px}
+.fcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.fcard{border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.fcard.cur{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.fcard .th{position:relative;border:0;padding:0;background:var(--paper);cursor:pointer;display:block;width:100%;aspect-ratio:3/2;overflow:hidden}
+.fcard .th img{width:100%;height:100%;object-fit:cover;display:block}
+.fcard .th:hover img{filter:brightness(1.05)}
+.fcard .on{position:absolute;left:6px;top:6px;background:var(--accent);color:#fff;font-size:11px;padding:2px 7px;border-radius:999px}
+.fcard .meta{padding:7px 9px 2px;min-width:0}
+.fcard .br{font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fpick{font-size:10.5px;color:var(--accent-ink);background:var(--accent-wash);border-radius:999px;padding:0 6px;line-height:16px}
+.fcard .nm{font-weight:600;color:var(--ink);font-size:12.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fcard .dt{font-size:11.5px;color:var(--muted)}
+.fcard .acts{display:flex;align-items:center;gap:6px;padding:4px 9px 8px;margin-top:auto}
+.fcard .acts a{font-size:11.5px;color:var(--accent-ink)}
+.fcard .acts button{border:0;background:transparent;border-radius:6px;padding:3px 6px;font-size:11.5px;color:var(--ink-2);margin-left:auto}
+.fcard .acts button:hover{background:var(--chrome);color:var(--ink)}
+.fcols{display:flex;flex-wrap:wrap;gap:8px}
+.fcol{display:flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:9px;background:#fff;padding:5px 10px 5px 5px;text-align:left;cursor:pointer}
+.fcol i{width:26px;height:26px;border-radius:6px;border:1px solid rgba(0,0,0,.15);flex:none}
+.fcol span{display:flex;flex-direction:column;line-height:1.2}.fcol b{font-size:12px;color:var(--ink)}.fcol small{font-size:11px;color:var(--muted)}
+.fdlg{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start}
+.fform .prow{grid-template-columns:116px minmax(0,1fr)}
+.fform .prow input[type=text],.fform .prow input[type=number],.fform select,.objdlg .fhex input[type=text]{height:32px;border:1px solid var(--rule);border-radius:7px;background:#fff;padding:0 8px;width:100%}
+.fform .seg button{font-size:12px}
+.fhint{font-size:12px;margin:2px 0 8px}
+.fcolin{width:46px;height:30px;border:1px solid var(--rule);border-radius:7px;padding:2px;background:#fff;cursor:pointer}
+.fhex{display:flex;gap:8px;align-items:center}.objdlg .fhex input[type=text]{width:104px}
+.fprev{position:sticky;top:0}
+.fprevimg{width:100%;aspect-ratio:3/2;border-radius:10px;border:1px solid var(--rule);display:block;object-fit:cover}
+.fprevnote{font-size:12px;margin:8px 0 0}
+@media (max-width:640px){.fdlg{grid-template-columns:1fr}.fprev{position:static;order:-1}}
 .dcard .acts .ib{width:30px;height:28px;padding:0;display:grid;place-items:center}
 .dcard .acts .ib svg{width:16px;height:16px}
 .dcard .acts .del{color:var(--danger)}
@@ -557,6 +602,181 @@ function wallFinish(w, d = doc) {
   return {color: color || WALL_DEFAULT, pattern, set: !!color || pattern !== 'plain'};
 }
 const isDarkHex = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; return (.299 * r + .587 * g + .114 * b) / 255 < .5; };
+/* wall panels and wallpaper: a product hung on one face of a wall (or both). The plan shows a strip on that face; 3D builds it.
+ * The ones below come with the app (prices as listed on PANEL_DATE). Ones you import are kept in this browser (LS.fin),
+ * and each drawing that uses one carries its own copy (doc.finishes; pictures travel in exported files). */
+const PANEL_DATE = '30 Nov 2026';
+const PANEL_TYPES = [['slat', 'Wood slats on felt'], ['flute', 'Peel-and-stick slats'], ['print', 'Printed flat panel'], ['shiplap', 'Boards (shiplap)'], ['planks', 'Loose boards, mixed tones'], ['wainscot', 'Raised-panel wainscot'],
+  ['geo', 'Geometric slats'], ['tri', 'Ridged triangle tiles'], ['facet', '3D faceted tiles'], ['bamboo', 'Bamboo strips'], ['image', 'Wallpaper or photo']];
+const PANELS = [
+  {id: 'murdesign-decora-teak', brand: 'MURdesign', name: 'Decora Teak', type: 'print', w: 121.9, h: 243.8, t: .64, col: '#b88a5c', col2: '#2a2320', pitch: 5.3, slat: 3.5, depth: 0, dir: 'v', grain: .8, sheen: .22, seam: 1, vary: .45,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/murdesign-decora-teak-2d-decorative-printed-wall-panels-48-inch-x-96-inch/1001923632', price: 68.73, per: 1, size: '48 × 96 in, 1/4 in', about: 'Printed MDF that looks fluted but is flat'},
+  {id: 'murdesign-shiplap-white', brand: 'MURdesign', name: 'Shiplap, Primed White', type: 'shiplap', w: 121.9, h: 246.4, t: .64, col: '#efeee9', col2: '#c9c8c2', pitch: 30.48, slat: 29.98, depth: .3, dir: 'v', grain: 0, sheen: .12, seam: 1, vary: 0,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/murdesign-shiplap-recycled-wood-wall-panel-48-inch-x-97-inch-in-primed-white/1001663101', price: 58.98, per: 1, size: '48 × 97 in, 1/4 in', about: 'Recycled wood fibre, four 12 in boards per sheet, paintable'},
+  {id: 'murdesign-mirage-white', brand: 'MURdesign', name: 'Mirage Wainscot, Primed White', type: 'wainscot', w: 121.9, h: 81.3, t: .64, col: '#efeee9', col2: '#d9d7d0', pitch: 10, slat: 9, depth: .25, dir: 'v', grain: 0, sheen: .12, seam: 1, frames: 3, vary: 0, height: 81.3,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/murdesign-mirage-recycled-wood-wall-panel-32-inch-x-48-inch-in-primed-white/1001052235', price: 37.98, per: 1, size: '48 × 32 in, 1/4 in', about: 'Three raised panels per sheet, for the lower part of a wall'},
+  {id: 'msi-modern-slat-blonde', brand: 'MSI', name: 'Modern Slat, Blonde', type: 'slat', w: 61, h: 61, t: 1.7, col: '#d6ad87', col2: '#1c1a19', pitch: 2.05, slat: 1.35, depth: .8, dir: 'v', grain: .7, sheen: .18, seam: 1, vary: .55,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/msi-stone-ulc-24-inch-x-24-inch-modern-acoustic-wood-slat-wall-panels-in-blonde-2-panels-8-sq-ft-case/1001897655', price: 29.98, per: 2, size: '24 × 24 in, 0.67 in', about: 'Natural wood veneer strips on a black sound-absorbing backing'},
+  {id: 'yuli-pvc-slat-oak', brand: 'YU LI 3DH', name: 'PVC Slat, Oak', type: 'flute', w: 40, h: 299.7, t: .6, col: '#cca67e', col2: '#3a2d24', pitch: 3.1, slat: 2.6, depth: .3, dir: 'v', grain: .75, sheen: .3, seam: 1, vary: .35,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0FDLFB63X', price: 51.99, per: 1, size: '15.75 × 118 in', about: 'Peel and stick: PVC face on a foam core'},
+  {id: 'akumax-classic-oak', brand: 'AKUMAX', name: 'Extra-Thick Slat, Classic Oak', type: 'slat', w: 60, h: 120, t: 1.8, col: '#dcc8a8', col2: '#9c9d9c', pitch: 4, slat: 2.6, depth: .9, dir: 'v', grain: .65, sheen: .15, seam: 1, vary: .4,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0G1YDB6CT', price: 125.44, per: 4, size: '23.6 × 47.2 in, 0.7 in', about: 'Real oak veneer on MDF slats over grey PET felt; NRC 0.80 claimed'},
+  {id: 'stickeep-3d-slat-brown', brand: 'STICKEEP', name: '3D Wood Slat, Brown', type: 'flute', w: 30, h: 304.8, t: .4, col: '#c49b65', col2: '#1d1a18', pitch: 6, slat: 5.6, depth: .25, dir: 'v', grain: .8, sheen: .2, seam: 1, vary: .3,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0DQ8SD2G6', price: 35.08, per: 1, size: '12 × 120 in', about: 'Flexible vinyl, peel and stick'},
+  {id: 'art3d-slat-toasted-coconut', brand: 'Art3d', name: 'Acoustic Slat, Toasted Coconut', type: 'slat', w: 60, h: 119.4, t: 1, col: '#7f6049', col2: '#151515', pitch: 4, slat: 2.7, depth: .6, dir: 'v', grain: .7, sheen: .15, seam: 1, vary: .45,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0H9XKGXC5', price: 169.99, per: 6, size: '23.6 × 47 in, 0.39 in', about: 'Walnut-tone laminate slats on black felt'},
+  {id: 'wowstar-pvc-slat-walnut', brand: 'WOWSTAR', name: 'PVC Slat, Walnut', type: 'flute', w: 40, h: 121.9, t: .5, col: '#b27b51', col2: '#5c3c28', pitch: 3.6, slat: 3.2, depth: .3, dir: 'v', grain: .7, sheen: .25, seam: 1, vary: .3,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0GZTMSCVS', price: 75.99, per: 6, size: '15.74 × 48 in', about: 'Peel and stick PVC, shipped flat'},
+  {id: 'artika-sonolok-oak-black', brand: 'Artika', name: 'Sonolok, Oak & Black', type: 'slat', w: 59.9, h: 59.9, t: 2.1, col: '#d8bf99', col2: '#111111', pitch: 3.74, slat: 2.5, depth: 1.2, dir: 'v', grain: .65, sheen: .15, seam: 1, vary: .4,
+    shop: 'Costco', url: 'https://www.costco.ca/p/-/artika-sonolok-slatted-wall-panels/4000249539', price: 69.99, per: 4, size: '23.6 × 23.6 in, 0.83 in', about: 'Oak veneer on MDF slats over black felt; Montréal company'},
+  {id: 'hdc-geometric-blonde', brand: 'Home Decorators', name: 'Geometric Acoustic, Blonde', type: 'geo', w: 60, h: 60, t: 1.27, col: '#d4ab7b', col2: '#2b2622', pitch: 2.2, slat: 1.85, depth: .35, dir: 'v', grain: .6, sheen: .15, seam: 1, vary: .35,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/home-decorators-collection-24-in-x-24-in-blonde-acoustic-wood-wall-panels-2-panels-8-sq-ft/1001922733', price: 49.83, per: 2, size: '23.6 × 23.6 in, 1/2 in', about: 'Wood veneer strips in a geometric pattern on a sound-absorbing panel'},
+  {id: 'hdc-acoustic-teak', brand: 'Home Decorators', name: 'Acoustic Slat, Teak', type: 'slat', w: 60, h: 60, t: .9, col: '#e2bf8d', col2: '#2e2d2c', pitch: 4, slat: 2.8, depth: .5, dir: 'v', grain: .7, sheen: .15, seam: 1, vary: .4,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/1001920147', price: 23.54, per: 2, size: '23.6 × 23.6 in', about: 'Wood veneer strips on sound-absorbing felt'},
+  {id: 'wowstar-tiles-antique-copper', brand: 'WOWSTAR', name: '3D Slat Tiles, Antique Copper', type: 'tri', w: 50, h: 50, t: .5, col: '#9a7564', col2: '#4a372e', pitch: 1.1, slat: .8, depth: .25, dir: 'v', grain: 0, sheen: .6, metal: 1, seam: 1, vary: .3,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0FV6NZZTN', price: 70.39, per: 12, size: '19.7 × 19.7 in', about: 'PVC tiles with metallic ridges; set them in any direction'},
+  {id: 'art3d-diamond-matt-white', brand: 'Art3d', name: 'Diamond 3D Tiles, Matt White', type: 'facet', w: 30, h: 30, t: 2, col: '#f0f0ed', col2: '#d8d8d4', pitch: 10, slat: 9, depth: 2, dir: 'v', grain: 0, sheen: .05, seam: 1, vary: 0,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B00S2JQEME', price: 40.47, per: 33, size: '11.8 × 11.8 in', about: 'PVC tiles, paintable; model A10315'},
+  {id: 'art3d-bamboo-carbonized', brand: 'Art3d', name: 'Bamboo Panel, Carbonized', type: 'bamboo', w: 121.9, h: 243.8, t: .5, col: '#d1aa7f', col2: '#6b4a2e', pitch: 1.8, slat: 1.72, depth: .18, dir: 'h', grain: .35, sheen: .2, seam: 0, vary: 1,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0D1B5VLCK', price: 65.11, per: 1, size: '48 × 96 in', about: 'Natural bamboo strips on a flexible backing'},
+
+  /* four more from the wall panel research: the best value and quality among the rest */
+  {id: 'artika-sonofold-oak-black', brand: 'Artika', name: 'Sonofold, Oak & Black', pick: 'Best value', type: 'slat', w: 60, h: 243.9, t: 1.35, col: '#d9bb92', col2: '#121212', pitch: 3.2, slat: 2.45, depth: .75, dir: 'v', grain: .65, sheen: .15, seam: 1, vary: .4,
+    shop: 'Costco', url: 'https://www.costco.ca/p/-/artika-panneaux-muraux-lattes-sonofold/4000373642', price: 99.99, per: 2, size: '23.6 × 96 in, 0.53 in', about: 'Oak veneer on MDF slats over black felt, full height; the cheapest real-veneer slat panel found. Montréal company'},
+  {id: 'tonor-slat-oak', brand: 'TONOR', name: 'Acoustic Slat, Oak', pick: 'Top rated', type: 'slat', w: 60, h: 120, t: 1.7, col: '#dcc39d', col2: '#151515', pitch: 4, slat: 2.5, depth: 1.2, dir: 'v', grain: .6, sheen: .15, seam: 1, vary: .35,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0FN6582BZ', price: 131.74, per: 4, size: '23.6 × 47.2 in', about: 'Oak-look laminate on MDF slats over black polyester felt; NRC 0.7 tested. Prime price; $174.36 without Prime'},
+  {id: 'zenwood-heritage-white-oak', brand: 'Zenwood', name: 'Heritage, White Oak', pick: 'Premium', type: 'slat', w: 57.2, h: 243.8, t: 2.22, col: '#cfab7f', col2: '#141312', pitch: 4.13, slat: 2.54, depth: 1.27, dir: 'v', grain: .85, sheen: .22, seam: 1, vary: .55,
+    shop: 'Ceramed', url: 'https://www.ceramed.ca/en/products/acoustic-panel-made-of-white-oak-wooden-slats', price: 149.95, per: 1, size: '22.5 × 96 in, 7/8 in', about: 'Hand-oiled white oak veneer on MDF slats over recycled polyester felt; made in Québec, special order'},
+  {id: 'hdg-weathered-hardwood', brand: 'HDG', name: 'Weathered Hardwood Boards', pick: 'Real wood', type: 'planks', w: 121.9, h: 9.84, t: .95, col: '#8c7864', col2: '#5a5752', pitch: 9.84, slat: 9.68, depth: .2, dir: 'h', grain: .7, sheen: .06, seam: 0, vary: 1,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/1001075615', price: 54.99, per: 8, size: '3 7/8 in × 4 ft, 3/8 in', about: 'Kiln-dried, oxidized poplar boards in mixed tones; 4.35 stars from 1,390 reviews'},
+];
+const COVER_KEYS = ['cover', 'cside', 'ch', 'cs', 'cl'];
+const isMineId = id => typeof id === 'string' && /^u[0-9a-z]{4,39}$/.test(id);
+function cleanFinish(o, keepImg = true) {   // a finish with every field checked; null if it isn't one
+  if (!o || typeof o !== 'object') return null;
+  const N = (v, d, a, b) => v !== null && v !== '' && Number.isFinite(+v) ? clamp(+v, a, b) : d, S = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const type = PANEL_TYPES.some(p => p[0] === o.type) ? o.type : 'flute';
+  const t = N(o.t, type === 'image' ? .1 : 1, .05, 20), pitch = N(o.pitch, 4, .3, 200);
+  const f = {id: S(o.id, 40), brand: S(o.brand, 40), name: S(o.name, 60) || (type === 'image' ? 'My wallpaper' : 'My panel'), type,
+    w: N(o.w, 60, 1, 1000), h: N(o.h, 120, 1, 1000), t, col: hexOk(o.col) ? o.col.toLowerCase() : '#c8a37a', col2: hexOk(o.col2) ? o.col2.toLowerCase() : '#2b2622',
+    pitch, slat: N(o.slat, Math.round(pitch * 65) / 100, .1, pitch), depth: N(o.depth, Math.min(.5, t), 0, t), dir: o.dir === 'h' ? 'h' : 'v',
+    grain: N(o.grain, 0, 0, 1), sheen: N(o.sheen, .15, 0, 1), metal: o.metal ? 1 : 0, frames: Math.round(N(o.frames, 3, 1, 8)), seam: o.seam === 0 || o.seam === false ? 0 : 1, vary: N(o.vary, .4, 0, 1)};
+  if (type === 'image') {
+    f.imgW = N(o.imgW, 50, 1, 1000); f.imgH = N(o.imgH, 50, 1, 1000); f.col = hexOk(o.avg) ? o.avg.toLowerCase() : f.col;
+    if (keepImg && typeof o.img === 'string' && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(o.img) && o.img.length < 1.6e6) f.img = o.img;
+  }
+  if (type === 'wainscot' || (o.height !== undefined && o.height !== null && +o.height > 0)) f.height = N(o.height, f.h, 5, 1000);   // how high it usually goes
+  const url = S(o.url, 500); if (/^https?:\/\/[^\s]+$/i.test(url)) f.url = url;
+  for (const [k, n] of [['shop', 40], ['size', 40], ['about', 160], ['pick', 30]]) { const v = S(o[k], n); if (v) f[k] = v; }
+  if (Number.isFinite(+o.price) && +o.price > 0) f.price = Math.round(Math.min(+o.price, 1e6) * 100) / 100;
+  f.per = Math.round(N(o.per, 1, 1, 1000));
+  return f;
+}
+const BUILTIN = new Map(PANELS.map(p => [p.id, Object.assign(cleanFinish(p), {builtin: true})]));
+function loadFinLib() {
+  let o; try { o = JSON.parse(lsGet(LS.fin) || '{}'); } catch (e) { o = {}; }
+  if (!o || typeof o !== 'object') o = {};
+  const S = (v, n) => String(v ?? '').trim().slice(0, n);
+  const colors = (Array.isArray(o.colors) ? o.colors : []).filter(c => c && hexOk(c.hex)).slice(0, 80)
+    .map(c => ({hex: c.hex.toLowerCase(), brand: S(c.brand, 40), name: S(c.name, 60) || c.hex.toLowerCase(), code: S(c.code, 30)}));
+  const panels = (Array.isArray(o.panels) ? o.panels : []).map(p => cleanFinish(p)).filter(p => p && isMineId(p.id)).slice(0, 150);
+  return {colors, panels};
+}
+let finLib = null;   // filled once LS exists (see state)
+function saveFinLib() { return lsSet(LS.fin, JSON.stringify(finLib)); }
+const newFid = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function finishById(id, d = doc) { return !id ? null : BUILTIN.get(id) || (d.finishes && d.finishes[id]) || finLib.panels.find(p => p.id === id) || null; }
+function finishWithImg(f) {   // pictures are kept with your own finishes, not in each drawing
+  if (f && f.type === 'image' && !f.img) { const l = finLib.panels.find(p => p.id === f.id); if (l && l.img) return Object.assign({}, f, {img: l.img}); }
+  return f;
+}
+const finTitle = f => (f.brand ? f.brand + ' ' : '') + f.name;
+function mixHex(a, b, k) {
+  const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16), c = s => Math.round(((A >> s) & 255) * (1 - k) + ((B >> s) & 255) * k);
+  return '#' + ((1 << 24) + (c(16) << 16) + (c(8) << 8) + c(0)).toString(16).slice(1);
+}
+function finPlanColor(f) {   // its average colour, for the plan and while a picture loads
+  if (['slat', 'flute', 'print', 'geo', 'tri'].includes(f.type)) return mixHex(f.col, f.col2, clamp((f.pitch - f.slat) / f.pitch, 0, 1) * .8);
+  if (f.type === 'planks') return mixHex(f.col, f.col2, .45);
+  return f.col;
+}
+/* the faces a wall's panels cover: for each side, where the panel starts (o), the wall's direction (u), the way the face looks (n),
+ * and the rectangles it covers, [u0, u1, z0, z1] in cm from o and the floor. Doors keep their casings clear, windows their sill boards;
+ * a wall that ends against this one breaks the panels on that side. strip: the stretches that reach the floor, for the plan */
+function coverFaces(w, jm, fin, d = doc) {
+  const Lw = wLen(w); if (Lw < 1 || !w.cover) return [];
+  fin = fin || finishById(w.cover, d); if (!fin) return [];
+  const g = wallEnds(w, jm), prof = d === doc ? wallProfile(w, Lw) : [{s0: 0, s1: Lw, h: d.ceilingHeight || 250}];
+  const hAt = s => { for (const sg of prof) if (s >= sg.s0 - .01 && s <= sg.s1 + .01) return sg.h; return s < 0 ? prof[0].h : prof[prof.length - 1].h; };
+  const holes = {L: [], R: []}, both = hl => { holes.L.push(hl); holes.R.push(hl); };
+  for (const o of d.openings) {
+    if (o.wallId !== w.id) continue;
+    const s0 = clamp(o.offset - o.width / 2, 0, Lw), s1 = clamp(o.offset + o.width / 2, 0, Lw); if (s1 - s0 < .5) continue;
+    if (o.type === 'window') { const sill = opSill(o), head = sill + opHeight(o); both(sill > 3 ? [s0 - 3, s1 + 3, sill - 2.5, head] : [s0, s1, sill, head]); }
+    else if (o.type === 'open') both([s0, s1, 0, opHeight(o)]);
+    else both([s0 - 6, s1 + 6, 0, opHeight(o) + 6]);
+  }
+  for (const q of d.walls) {   // walls that end against one face of this one
+    if (q === w) continue;
+    for (const [P0, P1] of [[wA(q), wB(q)], [wB(q), wA(q)]]) {
+      const r = sub(P0, g.a), al = dot(r, g.u), off = dot(r, g.n); if (al < 1 || al > Lw - 1 || Math.abs(off) > g.t + 1) continue;
+      const away = dot(sub(P1, P0), g.n); if (Math.abs(away) < 1) continue;
+      const tq = q.thickness / 2 / Math.max(.2, Math.abs(dot(norm(sub(P1, P0)), g.n)));
+      holes[away > 0 ? 'L' : 'R'].push([al - tq - .2, al + tq + .2, 0, 1e5]);
+    }
+  }
+  const out = [], H = w.ch > 0 ? w.ch : Infinity;
+  for (const side of w.cside === 'B' ? ['L', 'R'] : [w.cside === 'R' ? 'R' : 'L']) {
+    const sg = side === 'L' ? 1 : -1, sP = side === 'L' ? g.s.L : g.s.R, eP = side === 'L' ? g.e.L : g.e.R;
+    let a = dot(sub(sP, g.a), g.u), b = dot(sub(eP, g.a), g.u);
+    if (w.cl > 0) { a = Math.max(a, w.cs || 0); b = Math.min(b, (w.cs || 0) + w.cl); }
+    if (b - a < 1) continue;
+    const hs = holes[side], xs = new Set([a, b]);
+    for (const s of prof) { xs.add(clamp(s.s0, a, b)); xs.add(clamp(s.s1, a, b)); }
+    for (const hl of hs) { xs.add(clamp(hl[0], a, b)); xs.add(clamp(hl[1], a, b)); }
+    const X = [...xs].sort((p, q) => p - q), cols = [];
+    for (let i = 0; i + 1 < X.length; i++) {
+      const x0 = X[i], x1 = X[i + 1]; if (x1 - x0 < .05) continue;
+      const m = (x0 + x1) / 2; let iv = [[0, Math.min(hAt(m), H)]];
+      for (const hl of hs) if (hl[0] < m && hl[1] > m) iv = iv.flatMap(([z0, z1]) => [[z0, Math.min(z1, hl[2])], [Math.max(z0, hl[3]), z1]]).filter(q => q[1] - q[0] > .5);
+      const key = iv.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(';'), last = cols[cols.length - 1];
+      if (last && last.key === key && Math.abs(last.x1 - x0) < .06) last.x1 = x1; else cols.push({x0, x1, iv, key});
+    }
+    const rects = cols.flatMap(c => c.iv.map(([z0, z1]) => [c.x0 - a, c.x1 - a, z0, z1]));
+    if (!rects.length) continue;
+    const strip = [];
+    for (const c of cols) if (c.iv.some(q => q[0] < 1)) { const l = strip[strip.length - 1]; if (l && Math.abs(l[1] - (c.x0 - a)) < .06) l[1] = c.x1 - a; else strip.push([c.x0 - a, c.x1 - a]); }
+    out.push({side, a, b, o: add(add(g.a, mul(g.u, a)), mul(g.n, sg * g.t)), u: g.u, n: mul(g.n, sg), rects, strip,
+      area: rects.reduce((s, r) => s + (r[1] - r[0]) * (r[3] - r[2]), 0)});
+  }
+  return out;
+}
+/* the plan: a strip the colour of the panel along each face it covers, at least a couple of pixels thick so it shows */
+function coversSVG(d, o, jm) {
+  const groups = new Map();
+  for (const w of d.walls) {
+    if (!w.cover) continue; const fin = finishById(w.cover, d); if (!fin) continue;
+    const th = Math.max(fin.t, o.px(2.6)), col = finPlanColor(fin);
+    for (const fc of coverFaces(w, jm, fin, d)) for (const [u0, u1] of fc.strip) {
+      const A = add(fc.o, mul(fc.u, u0)), B = add(fc.o, mul(fc.u, u1)), k = mul(fc.n, th), C = add(B, k), D = add(A, k);
+      groups.set(col, (groups.get(col) || '') + `M${f(A.x)} ${f(A.y)}L${f(B.x)} ${f(B.y)}L${f(C.x)} ${f(C.y)}L${f(D.x)} ${f(D.y)}Z`);
+    }
+  }
+  let s = ''; for (const [col, dd] of groups) s += `<path class="cover" style="fill:${col}" d="${dd}"/>`;
+  return s;
+}
+/* pictures of finishes, drawn by the 3D module; '' when it can't (then the plain colour shows) */
+const finSwatches = new Map();
+const finKey = f => JSON.stringify([f.type, f.w, f.h, f.t, f.col, f.col2, f.pitch, f.slat, f.depth, f.dir, f.grain, f.sheen, f.metal, f.frames, f.seam, f.vary, f.imgW, f.imgH, f.img ? f.img.length + f.img.slice(-48) : '', f.id]);
+function finSwatch(fin) {
+  const fi = finishWithImg(fin), k = finKey(fi); if (finSwatches.has(k)) return finSwatches.get(k);
+  const p = load3D().then(M => M.swatch ? M.swatch(fi, {w: 360, h: 240}) : '').catch(() => '');
+  finSwatches.set(k, p); return p;
+}
+function swatchImg(fin, cls = 'fsw') {
+  const im = h('img', {class: cls, alt: '', draggable: 'false', style: `background:${finPlanColor(fin)}`});
+  finSwatch(fin).then(u => { if (u) im.src = u; }); return im;
+}
 const OPTYPES = ['door', 'door2', 'slide', 'window', 'open'];
 const ROOM_COLORS = [['#efe6d3', 'Sand'], ['#dce9dc', 'Sage'], ['#dbe7f1', 'Sky'], ['#f1dfda', 'Rose'], ['#e6e0ef', 'Lilac'], ['#f2eac6', 'Butter'], ['#e3e5e1', 'Stone'], ['#ffffff', 'White']];
 const ROOM_NAMES = ['Living room', 'Kitchen', 'Dining room', 'Bedroom', 'Primary bedroom', 'Guest room', 'Bathroom', 'En suite', 'Powder room', 'Hallway', 'Entry', 'Office', 'Closet', 'Walk-in closet', 'Laundry', 'Pantry', 'Garage', 'Storage', 'Family room', 'Balcony', 'Porch', 'Utility'];
@@ -810,6 +1030,8 @@ function normalizeDoc(src) {
   const out = {app: 'floorplanner', version: 1, name: String(d.name || 'Untitled plan').slice(0, 120), units,
     wallThickness: N(d.wallThickness, 15) > 0 ? N(d.wallThickness, 15) : 15, ...(hexOk(d.wallColor) ? {wallColor: d.wallColor.toLowerCase()} : {}), ...(patOk(d.wallPattern) && d.wallPattern !== 'plain' ? {wallPattern: d.wallPattern} : {}), ...heights, showLengths: d.showLengths !== false, showAreas: d.showAreas !== false,
     seq: 0, walls: [], openings: [], rooms: [], items: [], dims: [], texts: []};
+  const fins = {};   // your own finishes, as this drawing carries them
+  if (d.finishes && typeof d.finishes === 'object' && !Array.isArray(d.finishes)) for (const [k, v] of Object.entries(d.finishes).slice(0, 200)) { const fz = cleanFinish(Object.assign({}, v, {id: k}), false); if (fz && isMineId(fz.id)) fins[fz.id] = fz; }
   const ids = new Set(); let mx = 0, extra = 0;
   const take = (id, p) => { id = String(id ?? ''); if (id[0] !== p || ids.has(id) || id.length < 2) id = p + 'n' + (++extra); ids.add(id); const k = +id.slice(1); if (Number.isFinite(k)) mx = Math.max(mx, k); return id; };
   const wmap = new Map();
@@ -817,6 +1039,11 @@ function normalizeDoc(src) {
     const nw = {id: take(w.id, 'w'), x1: N(w.x1), y1: N(w.y1), x2: N(w.x2), y2: N(w.y2), thickness: N(w.thickness, out.wallThickness) > 0 ? N(w.thickness, out.wallThickness) : out.wallThickness};
     if (hexOk(w.color)) nw.color = w.color.toLowerCase();
     if (patOk(w.pattern)) nw.pattern = w.pattern;
+    if (typeof w.cover === 'string' && (BUILTIN.has(w.cover) || fins[w.cover])) {
+      nw.cover = w.cover; nw.cside = w.cside === 'R' || w.cside === 'B' ? w.cside : 'L';
+      const ch = pos(w.ch), cl = pos(w.cl); if (ch !== null) nw.ch = Math.min(ch, 2000);
+      if (cl !== null) { nw.cs = Math.min(nonneg(w.cs) || 0, 1e5); nw.cl = Math.min(cl, 1e5); }
+    }
     wmap.set(String(w.id), nw.id); out.walls.push(nw);
   }
   for (const o of Array.isArray(d.openings) ? d.openings : []) {
@@ -844,11 +1071,13 @@ function normalizeDoc(src) {
   for (const m of Array.isArray(d.dims) ? d.dims : []) out.dims.push({id: take(m.id, 'd'), x1: N(m.x1), y1: N(m.y1), x2: N(m.x2), y2: N(m.y2), off: N(m.off)});
   for (const t of Array.isArray(d.texts) ? d.texts : []) out.texts.push({id: take(t.id, 't'), x: N(t.x), y: N(t.y), text: String(t.text ?? '').slice(0, 200), size: clamp(N(t.size, 15), 8, 60)});
   out.seq = Math.max(mx, N(d.seq)) + extra + 1;
+  const keep = {}; for (const w of out.walls) if (w.cover && fins[w.cover]) keep[w.cover] = fins[w.cover];
+  if (Object.keys(keep).length) out.finishes = keep;
   return out;
 }
 
 /* ================= state ================= */
-const LS = {index: 'floorplanner.index.v1', doc: id => 'floorplanner.doc.v1.' + id, auto: 'floorplanner.autosave.v1', prefs: 'floorplanner.prefs.v1', custom: 'floorplanner.custom.v1'};
+const LS = {index: 'floorplanner.index.v1', doc: id => 'floorplanner.doc.v1.' + id, auto: 'floorplanner.autosave.v1', prefs: 'floorplanner.prefs.v1', custom: 'floorplanner.custom.v1', fin: 'floorplanner.finishes.v1'};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 const prefs = Object.assign({units: 'm', grid: true, snap: true, autoRoom: true, roomWalls: true, personStyle: 'male'}, JSON.parse(lsGet(LS.prefs) || '{}'));
@@ -861,6 +1090,7 @@ const sel = new Set();
 const hist = {u: [], r: []};
 let tool = 'select', placeType = null, ghostState = {rot: 0, flip: false, hinge: false}, hoverLen = null;
 let customDefs = loadCustomDefs(), placeCustom = null;   // your own objects, and the one being placed
+finLib = loadFinLib();   // your own paint colours, panels and wallpaper
 let draft = null, drag = null, hoverId = null, hoverHandle = null, inline = null, typein = null, pinch = null;
 let altDown = false, shiftDown = false, spaceDown = false;
 const cur = {sp: P(0, 0), wp: P(0, 0), snap: null, inside: false, ghost: null};
@@ -957,6 +1187,7 @@ function svgCSS(ui = 1) {
   return `
 .wall{fill:#262a30}.wall.hov{fill:#465060}.wall.sel{fill:${ACC}}
 .wallo{fill:none;stroke:#262a30;stroke-width:${k(2.2)};vector-effect:non-scaling-stroke;stroke-linejoin:round}.wallp{stroke:none}
+.cover{stroke:#262a30;stroke-width:${k(.9)};vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .symE{fill:#fff;stroke:#2e333a;stroke-width:${k(1.1)};stroke-dasharray:${k(5)} ${k(3)};vector-effect:non-scaling-stroke}
 .symU{stroke:#2e333a;stroke-width:${k(1.15)};vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .it.sel .symE,.it.sel .symU{stroke:${ACC}}.it.hov .symE,.it.hov .symU{stroke:#5d6875}
@@ -1035,7 +1266,7 @@ function wallsSVG(d, o, jm) {
   }
   // outline under the fills: its outer half shows, the seams where walls meet are covered
   return (defs.size ? `<defs>${[...defs].map(wallPatternDef).join('')}</defs>` : '') + (outline ? `<path class="wallo" d="${outline}"/>` : '') + fin
-    + (all ? `<path class="wall" d="${all}"/>` : '') + top;
+    + (all ? `<path class="wall" d="${all}"/>` : '') + top + coversSVG(d, o, jm);
 }
 /* plan patterns, in drawing units (cm), drawn the way walls are hatched on plans: dark lines on light walls, light on dark */
 function wallPatternDef(key) {
@@ -2429,7 +2660,8 @@ function panelDoc(p) {
   const dset = !!(doc.wallColor || doc.wallPattern);
   const sW = h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'Walls'),
     ...finishPicker({color: doc.wallColor || null, pattern: doc.wallPattern || 'plain'}, {color: doc.wallColor || WALL_DEFAULT}, c => change(() => doc.wallColor = c), v => change(() => { if (v === 'plain') delete doc.wallPattern; else doc.wallPattern = v; })),
-    h('div', {class: 'pnote'}, dset ? h('button', {class: 'plink', onclick: () => change(() => { delete doc.wallColor; delete doc.wallPattern; })}, 'Back to plain walls') : 'For every wall without its own finish. Select walls to give them their own.'));
+    h('div', {class: 'pnote'}, dset ? h('button', {class: 'plink', onclick: () => change(() => { delete doc.wallColor; delete doc.wallPattern; })}, 'Back to plain walls') : 'For every wall without its own finish. Select walls to give them their own.'),
+    h('div', {class: 'pnote'}, h('button', {class: 'plink', onclick: () => pickCover([])}, 'Your colours, panels and wallpaper…'), ' Select a wall to put panels on it.'));
   p.append(s1, sH, sW, s2, s3); if (rooms) p.append(rooms); p.append(tips);
 }
 /* colour swatches with a custom colour at the end */
@@ -2446,8 +2678,11 @@ function patSwatch(pat, col) {   // a small square showing a pattern in a colour
 }
 /* the finish controls: colour and pattern. cur: what's chosen here (may be empty); eff: what the wall shows now */
 function finishPicker(cur, eff, onColor, onPattern) {
-  const sw = h('div', {class: 'swatches'}, ...WALL_COLORS.map(([c, n]) => { const b = h('button', {class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(cur.color === c), style: `background:${c}`}); b.addEventListener('click', () => onColor(c)); return b; }),
-    colorInput(cur.color || eff.color, onColor));
+  const swb = (c, n) => { const b = h('button', {class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(cur.color === c), style: `background:${c}`}); b.addEventListener('click', () => onColor(c)); return b; };
+  const sw = h('div', {class: 'swatches'}, ...WALL_COLORS.map(([c, n]) => swb(c, n)),
+    ...finLib.colors.map(c => swb(c.hex, [c.brand, c.name, c.code].filter(Boolean).join(' '))),
+    colorInput(cur.color || eff.color, onColor),
+    h('button', {type: 'button', class: 'sw swadd', title: 'Add a paint colour by its brand and name', 'aria-label': 'Add a paint colour', onclick: () => finishDialog(null, 'color')}, '+'));
   const pats = h('div', {class: 'pats', role: 'radiogroup', 'aria-label': 'Pattern'}, ...WALL_PATTERNS.map(([v, n]) => {
     const b = h('button', {type: 'button', class: 'pat', role: 'radio', title: n, 'aria-label': n, 'aria-checked': String(cur.pattern === v)}); b.innerHTML = patSwatch(v, eff.color) + `<span>${n}</span>`;
     b.addEventListener('click', () => onPattern(v)); return b;
@@ -2464,7 +2699,8 @@ function panelWall(p, w) {
   const own = !!(w.color || w.pattern);
   p.append(h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'Finish'),
     ...finishPicker({color: w.color || null, pattern: w.pattern || null}, wallFinish(w), c => change(() => w.color = c), v => change(() => w.pattern = v)),
-    h('div', {class: 'pnote'}, own ? h('button', {class: 'plink', onclick: () => change(() => { delete w.color; delete w.pattern; })}, 'Use the drawing’s wall finish') : 'Same as the drawing’s wall finish. Pick a colour or pattern to give this wall its own.')));
+    h('div', {class: 'pnote'}, own ? h('button', {class: 'plink', onclick: () => change(() => { delete w.color; delete w.pattern; })}, 'Use the drawing’s wall finish') : 'Same as the drawing’s wall finish. Pick a colour or pattern to give this wall its own.'),
+    ...coverSection([w])));
   p.append(h('div', {class: 'psec tips'}, h('p', {}, 'Changing the length moves the wall’s right-hand end (the lower end of an upright wall). Walls joined there follow, and a rectangular room stays rectangular. You can also click the length on the plan.')));
 }
 function panelOpening(p, o) {
@@ -2591,9 +2827,10 @@ function panelMulti(p, ids) {
   if (walls.length) fields.append(row('Wall thickness', multiLen(walls.map(w => w.thickness), v => change(() => walls.forEach(w => w.thickness = v)), {min: 1})));
   if (walls.length) {   // one finish for all the selected walls
     const c0 = walls[0].color || null, p0 = walls[0].pattern || null, same = walls.every(w => (w.color || null) === c0 && (w.pattern || null) === p0);
-    fields.append(h('div', {class: 'psh', style: 'margin-top:12px'}, walls.length > 1 ? 'Finish for these walls' : 'Wall finish'),
+    fields.append(...[h('div', {class: 'psh', style: 'margin-top:12px'}, walls.length > 1 ? 'Finish for these walls' : 'Wall finish'),
       ...finishPicker(same ? {color: c0, pattern: p0} : {color: null, pattern: null}, wallFinish(walls[0]), c => change(() => walls.forEach(w => w.color = c)), v => change(() => walls.forEach(w => w.pattern = v))),
-      walls.some(w => w.color || w.pattern) ? h('div', {class: 'pnote'}, h('button', {class: 'plink', onclick: () => change(() => walls.forEach(w => { delete w.color; delete w.pattern; }))}, 'Use the drawing’s wall finish')) : null);
+      walls.some(w => w.color || w.pattern) ? h('div', {class: 'pnote'}, h('button', {class: 'plink', onclick: () => change(() => walls.forEach(w => { delete w.color; delete w.pattern; }))}, 'Use the drawing’s wall finish')) : null,
+      ...coverSection(walls)].filter(Boolean));
   }
   if (rooms.length) fields.append(row('Ceiling height', multiLen(rooms.map(roomCeiling), v => change(() => rooms.forEach(r => r.ceiling = v)), HEIGHT_LIMITS.ceiling)));
   if (doors.length) fields.append(row('Door height', multiLen(doors.map(opHeight), v => change(() => doors.forEach(o => o.height = v)), HEIGHT_LIMITS.door)));
@@ -2741,7 +2978,8 @@ async function pngDialog(d, {back = null} = {}) {
 const FILE_EXT = '.floorplan';
 function exportDrawingFile(d) {
   if (isEmptyDoc(d)) { toast('Nothing to export yet. Draw something first.'); return; }
-  const data = {format: 'floorplanner', kind: 'drawing', version: 1, exportedAt: new Date().toISOString(), drawing: d};
+  const data = {format: 'floorplanner', kind: 'drawing', version: 1, exportedAt: new Date().toISOString(), drawing: d}, pics = finishImagesFor([d]);
+  if (pics) data.finishImages = pics;   // pictures of your own wallpaper used in it
   const name = safeName(d.name) + FILE_EXT;
   saveFile(new Blob([JSON.stringify(data)], {type: 'application/json'}), name).then(r => { if (r !== 'cancelled') toast(`Exported ${name}`); });
 }
@@ -2750,7 +2988,8 @@ function exportAllFile() {
   for (const e of readIndex()) { const raw = lsGet(LS.doc(e.id)); if (!raw) continue; try { drawings.push(JSON.parse(raw)); } catch (err) {} }
   if (!drawings.length) { toast('There are no saved drawings yet. Save a drawing first.'); return; }
   const day = new Date().toISOString().slice(0, 10);
-  saveFile(new Blob([JSON.stringify({format: 'floorplanner', kind: 'collection', version: 1, exportedAt: new Date().toISOString(), drawings})], {type: 'application/json'}), `Floor plans ${day}${FILE_EXT}`)
+  const pics = finishImagesFor(drawings);
+  saveFile(new Blob([JSON.stringify(Object.assign({format: 'floorplanner', kind: 'collection', version: 1, exportedAt: new Date().toISOString(), drawings}, pics ? {finishImages: pics} : {}))], {type: 'application/json'}), `Floor plans ${day}${FILE_EXT}`)
     .then(r => { if (r !== 'cancelled') toast(`Exported ${drawings.length} drawing${drawings.length === 1 ? '' : 's'} in one file`); });
 }
 function drawingsFromJSON(data) {
@@ -2769,17 +3008,21 @@ function uniqueName(name) {
 }
 async function importFiles(files) {
   files = [...(files || [])]; if (!files.length) return;
-  const added = [], bad = [];
+  const added = [], bad = []; let fins = 0;
   for (const file of files) {
-    let docs = [];
-    try { docs = drawingsFromJSON(JSON.parse(await file.text())); } catch (err) { docs = []; }
+    let docs = [], data = null;
+    try { data = JSON.parse(await file.text()); docs = drawingsFromJSON(data); } catch (err) { docs = []; }
+    if (data && data.kind === 'finishes') { fins += mergeFinishes(data.colors, data.panels); continue; }   // a wall finishes file
     if (!docs.length) { bad.push(file.name); continue; }
+    const pics = data && data.finishImages && typeof data.finishImages === 'object' ? data.finishImages : {};
+    for (const raw of docs) if (raw && raw.finishes && typeof raw.finishes === 'object') fins += mergeFinishes([], Object.entries(raw.finishes).map(([id, v]) => Object.assign({}, v, {id, img: pics[id]})));
     for (const raw of docs) {
       const d = normalizeDoc(raw); d.name = uniqueName(d.name); const id = newId();
       if (!storeDoc(id, d)) { bad.push(file.name); break; }
       added.push({id, name: d.name});
     }
   }
+  if (!added.length && !bad.length) { renderPanel(); toast(fins ? `Added ${fins} finish${fins === 1 ? '' : 'es'} to yours.` : 'You already have everything in that file.'); return; }
   if (bad.length && !added.length) { toast(bad.length === 1 ? `“${bad[0]}” is not a Floor Planner drawing file.` : 'None of those files are Floor Planner drawing files.'); return; }
   closeModal(null);
   if (added.length === 1) {
@@ -2974,6 +3217,341 @@ function saveItemAsDef(it, def) {   // put a placed object (back) into the menu 
   if (def) customDefs = customDefs.map(q => q.id === def.id ? d : q); else { customDefs.push(d); change(() => it.cid = d.id); }
   saveCustomDefs(customDefs); refreshLibrary(); renderPanel(); toast(def ? 'Updated in your Custom objects.' : 'Added to your Custom objects.');
 }
+/* ================= wall panels and wallpaper: choosing, importing ================= */
+function faceRoom(w, sg) { const n = perp(wU(w)), m = mul(add(wA(w), wB(w)), .5); return roomAt(add(m, mul(n, sg * (w.thickness / 2 + 12)))); }
+const planSide = n => Math.abs(n.x) > Math.abs(n.y) ? (n.x > 0 ? 'Right side' : 'Left side') : (n.y > 0 ? 'Bottom side' : 'Top side');
+function sideNames(w) {   // the two faces of a wall, by the room each one looks into, else by where it is on the plan
+  const n = perp(wU(w)), rL = faceRoom(w, 1), rR = faceRoom(w, -1), same = rL && rR && rL.id === rR.id;
+  const L = rL && !same ? rL.name : planSide(n), R = rR && !same ? rR.name : planSide(mul(n, -1));
+  return L === R ? {L: planSide(n), R: planSide(mul(n, -1))} : {L, R};
+}
+const defaultSide = w => faceRoom(w, -1) && !faceRoom(w, 1) ? 'R' : 'L';
+function commonRooms(walls) {   // rooms that every one of these walls borders
+  let ids = null;
+  for (const w of walls) { const s = new Set([faceRoom(w, 1), faceRoom(w, -1)].filter(Boolean).map(r => r.id)); ids = ids ? new Set([...ids].filter(x => s.has(x))) : s; }
+  return [...(ids || [])].map(byId).filter(Boolean);
+}
+const sideOfRoom = (w, r) => { const a = faceRoom(w, 1); return a && r && a.id === r.id ? 'L' : 'R'; };
+const coverOf = w => w.cover ? {cover: w.cover, cside: w.cside, ch: w.ch, cs: w.cs, cl: w.cl} : null;
+function setCoverFields(w, c) {   // the panel keys, always written in the same order
+  for (const k of COVER_KEYS) delete w[k];
+  if (!c || !c.cover) return;
+  w.cover = c.cover; w.cside = c.cside === 'R' || c.cside === 'B' ? c.cside : 'L';
+  if (c.ch > 0) w.ch = c.ch;
+  if (c.cl > 0) { w.cs = Math.max(0, c.cs || 0); w.cl = c.cl; }
+}
+function syncDocFinishes() {   // the drawing keeps a copy of each of your own finishes that it uses (pictures stay in the browser and in exported files)
+  const keep = {};
+  for (const id of new Set(doc.walls.map(w => w.cover).filter(isMineId))) {
+    const src = finLib.panels.find(p => p.id === id) || (doc.finishes && doc.finishes[id]); if (src) keep[id] = cleanFinish(src, false);
+  }
+  if (Object.keys(keep).length) doc.finishes = keep; else delete doc.finishes;
+}
+function applyCover(walls, id) {
+  const fin = finishById(id); if (!fin) return;
+  const rooms = walls.length > 1 ? commonRooms(walls) : [];
+  change(() => {
+    for (const w of walls) {
+      const prev = coverOf(w) || {}, pf = prev.cover ? finishById(prev.cover) : null;
+      setCoverFields(w, {cover: id, cside: prev.cside || (rooms.length === 1 ? sideOfRoom(w, rooms[0]) : defaultSide(w)),
+        ch: fin.height || (pf && !pf.height ? prev.ch : null), cs: prev.cs, cl: prev.cl});
+    }
+    syncDocFinishes();
+  });
+}
+const removeCover = walls => change(() => { walls.forEach(w => setCoverFields(w, null)); syncDocFinishes(); });
+function coverQty(fin, area) {
+  if (area < 1) return 'Nothing is covered on this wall yet.';
+  const n = Math.ceil(area * 1.1 / (fin.w * fin.h)), per = fin.per || 1, packs = Math.ceil(n / per);
+  const unit = fin.type === 'image' ? ['roll', 'rolls'] : ['panel', 'panels'];
+  let s = `Covers ${fmtArea(area)}. With 10% extra for cutting, that’s ${n} ${unit[n === 1 ? 0 : 1]}`;
+  if (per > 1) s += `, or ${packs} pack${packs === 1 ? '' : 's'} of ${per}`;
+  if (fin.price) s += `, about $${Math.round(packs * fin.price).toLocaleString('en-CA')}${fin.builtin ? ` at the price on ${PANEL_DATE}` : ''}`;
+  return s + '.';
+}
+const segCtl = (opts, cur, on, label) => {
+  const s = h('div', {class: 'seg', role: 'radiogroup', 'aria-label': label});
+  for (const [v, lab] of opts) { const b = h('button', {type: 'button', role: 'radio', 'aria-checked': String(cur === v), title: lab}, lab); b.addEventListener('click', () => on(v)); s.append(b); }
+  return s;
+};
+/* where the "start" of a part-way panel is measured from: the left end of a level wall, the top end of an upright one */
+const endFlip = w => { const u = wU(w); return Math.abs(u.x) >= Math.abs(u.y) ? u.x < 0 : u.y < 0; };
+const endName = w => { const u = wU(w); return Math.abs(u.x) >= Math.abs(u.y) ? 'From left end' : 'From top end'; };
+function coverSection(walls) {   // the panel controls for one or more selected walls
+  const w0 = walls[0], one = walls.length === 1, same = walls.every(w => (w.cover || '') === (w0.cover || ''));
+  const fin = same && w0.cover ? finishById(w0.cover) : null;
+  const out = [h('div', {class: 'psh', style: 'margin-top:14px'}, 'Panels and wallpaper')];
+  if (!fin) {
+    out.push(h('button', {class: 'pbtn fadd', onclick: () => pickCover(walls)}, same ? 'Add panels or wallpaper…' : 'Different on each wall: choose one for all…'));
+    return out;
+  }
+  const each = fn => change(() => walls.forEach(w => { const c = coverOf(w); fn(c, w); setCoverFields(w, c); }));
+  out.push(h('button', {class: 'fcur', title: 'Choose a different panel', onclick: () => pickCover(walls)}, swatchImg(fin, 'fcurimg'),
+    h('span', {}, h('small', {}, fin.brand || 'Your own'), h('b', {}, fin.name), h('small', {class: 'chg'}, 'Change…'))));
+  if (one) {
+    const nm = sideNames(w0), sc = segCtl([['L', nm.L], ['R', nm.R], ['B', 'Both']], w0.cside || 'L', v => each(c => { c.cside = v; }), 'Side'); sc.classList.add('segw');
+    out.push(h('div', {class: 'pblock'}, h('span', {}, 'Side'), sc));
+  } else {
+    const rooms = commonRooms(walls).slice(0, 3), both = walls.every(w => w.cside === 'B'), cur = rooms.find(r => walls.every(w => w.cside === sideOfRoom(w, r)));
+    const sc = segCtl([...rooms.map(r => [r.id, r.name]), ['B', 'Both sides']], both ? 'B' : cur ? cur.id : null, v => each((c, w) => { c.cside = v === 'B' ? 'B' : sideOfRoom(w, byId(v)); }), 'Side'); sc.classList.add('segw');
+    out.push(h('div', {class: 'pblock'}, h('span', {}, 'Side'), sc));
+    if (!rooms.length && !both) out.push(h('div', {class: 'fqty'}, 'To choose a side, select the walls of one room, or one wall at a time.'));
+  }
+  const hv = walls.find(w => w.ch > 0), full = !hv;
+  out.push(h('div', {class: 'pblock'}, h('span', {}, 'Height'), segCtl([['full', 'To the ceiling'], ['part', 'Part way up']], full ? 'full' : 'part',
+    v => each(c => { c.ch = v === 'full' ? null : (hv ? hv.ch : fin.height || Math.min(120, fin.h)); }), 'Height')));
+  if (!full) out.push(row('Up to', lenInput(hv.ch, v => each(c => { c.ch = v; }), {min: 5, max: 2000})));
+  if (one) {
+    const Lw = wLen(w0), part = w0.cl > 0;
+    out.push(h('div', {class: 'pblock'}, h('span', {}, 'Length'), segCtl([['all', 'Whole wall'], ['part', 'Part of it']], part ? 'part' : 'all',
+      v => each(c => { if (v === 'all') { c.cs = null; c.cl = null; } else { c.cl = Math.min(240, Lw); c.cs = (Lw - c.cl) / 2; } }), 'Length')));
+    if (part) {
+      const flip = endFlip(w0), st = flip ? Lw - (w0.cs + w0.cl) : w0.cs;
+      out.push(row(endName(w0), lenInput(st, v => each(c => { c.cs = flip ? Math.max(0, Lw - v - c.cl) : v; }), {min: 0, max: Lw})),
+        row('Width', lenInput(w0.cl, v => each(c => { const s0 = flip ? Lw - (c.cs + c.cl) : c.cs; c.cl = v; c.cs = flip ? Math.max(0, Lw - s0 - v) : c.cs; }), {min: 5, max: 1e5})));
+    }
+  }
+  const jm = jointMap(doc); let area = 0;
+  for (const w of walls) for (const fc of coverFaces(w, jm, fin)) area += fc.area;
+  out.push(h('div', {class: 'fqty'}, coverQty(fin, area)));
+  out.push(h('div', {class: 'fqty flinks'}, fin.url ? h('a', {href: fin.url, target: '_blank', rel: 'noopener'}, 'Product page' + (fin.shop ? ` (${fin.shop})` : '')) : null,
+    h('button', {class: 'plink', onclick: () => removeCover(walls)}, 'Remove the panels')));
+  return out;
+}
+/* the library of panels and wallpaper. With walls, picking one puts it on them; resolves to what to do next */
+function coverDialog(walls) {
+  const pick = walls.length > 0, cur = pick && walls.every(w => w.cover === walls[0].cover) ? walls[0].cover : null;
+  const card = (fin, mine) => {
+    const th = h('button', {type: 'button', class: 'th', title: pick ? `Put ${finTitle(fin)} on ${walls.length > 1 ? 'these walls' : 'this wall'}` : `Copy ${finTitle(fin)} to make your own`},
+      swatchImg(fin), fin.id === cur ? h('span', {class: 'on'}, 'On this wall') : null);
+    th.addEventListener('click', () => closeModal(pick ? {pick: fin.id} : {copy: fin.id}));
+    const price = fin.price ? `$${fin.price.toFixed(2)}${fin.per > 1 ? ` for ${fin.per}` : ''}` : '';
+    const acts = h('div', {class: 'acts'},
+      fin.url ? h('a', {href: fin.url, target: '_blank', rel: 'noopener', title: 'Opens the product page'}, fin.shop || 'Product page') : null,
+      mine ? h('button', {type: 'button', onclick: () => closeModal({edit: fin.id})}, 'Edit') : h('button', {type: 'button', onclick: () => closeModal({copy: fin.id}), title: 'Make your own version, with other colours or sizes'}, 'Copy'));
+    return h('div', {class: 'fcard' + (fin.id === cur ? ' cur' : '')}, th,
+      h('div', {class: 'meta'}, h('div', {class: 'br'}, fin.brand || (fin.type === 'image' ? 'Your wallpaper' : 'Your panel'), fin.pick && fin.builtin ? h('span', {class: 'fpick'}, fin.pick) : null), h('div', {class: 'nm', title: fin.name}, fin.name),
+        h('div', {class: 'dt'}, fin.size || `${fmtLen(fin.w)} × ${fmtLen(fin.h)}`), price ? h('div', {class: 'dt'}, price) : null), acts);
+  };
+  const mine = finLib.panels;
+  const body = h('div', {class: 'fgal'},
+    mine.length ? h('h3', {}, 'Yours') : null, mine.length ? h('div', {class: 'fcards'}, ...mine.map(f => card(f, true))) : null,
+    h('h3', {}, 'From the shops'), h('p', {class: 'muted'}, `Prices are what each shop listed on ${PANEL_DATE}, in Canadian dollars.`),
+    h('div', {class: 'fcards'}, ...PANELS.map(p => card(BUILTIN.get(p.id), false))),
+    finLib.colors.length ? h('h3', {}, 'Your paint colours') : null,
+    finLib.colors.length ? h('div', {class: 'fcols'}, ...finLib.colors.map((c, i) => h('button', {type: 'button', class: 'fcol', title: 'Edit this colour', onclick: () => closeModal({color: i})},
+      h('i', {style: `background:${c.hex}`}), h('span', {}, h('b', {}, c.name), h('small', {}, [c.brand, c.code].filter(Boolean).join(' ') || c.hex))))) : null);
+  const left = [pbtn('Import a panel…', () => closeModal({add: 'panel'})), pbtn('Import wallpaper…', () => closeModal({add: 'image'})), pbtn('Add a paint colour…', () => closeModal({add: 'color'})),
+    pbtn('Import a file…', () => closeModal({importFile: true}), '', 'A wall finishes file exported from Floor Planner')];
+  if (mine.length || finLib.colors.length) left.push(pbtn('Export yours', () => closeModal({exportLib: true}), '', 'Save your panels, wallpaper and colours to a file'));
+  const buttons = [];
+  if (pick && walls.some(w => w.cover)) buttons.push({label: 'Remove from ' + (walls.length > 1 ? 'these walls' : 'this wall'), danger: true, value: {remove: true}});
+  buttons.push({label: 'Close', value: null});
+  return showModal({title: pick ? (walls.length > 1 ? `Panels and wallpaper for ${walls.length} walls` : 'Panels and wallpaper for this wall') : 'Your colours, panels and wallpaper',
+    body, wide: true, left, buttons});
+}
+async function pickCover(walls) {
+  for (let guard = 0; guard < 40; guard++) {
+    const r = await coverDialog(walls); if (!r) return;
+    if (r.pick) { applyCover(walls, r.pick); return; }
+    if (r.remove) { removeCover(walls); return; }
+    if (r.edit) { const f = finLib.panels.find(p => p.id === r.edit); if (f) await finishDialog(f, f.type === 'image' ? 'image' : 'panel'); continue; }
+    if (r.copy) {
+      const f = finishWithImg(finishById(r.copy)); if (!f) continue;
+      const made = await finishDialog(Object.assign({}, f, {id: null, builtin: false, name: f.name + ' (my version)'}), f.type === 'image' ? 'image' : 'panel', true);
+      if (made && walls.length) { applyCover(walls, made.id); return; }
+      continue;
+    }
+    if (r.add) { const made = await finishDialog(null, r.add); if (made && made.id && walls.length && r.add !== 'color') { applyCover(walls, made.id); return; } continue; }
+    if (r.color !== undefined) { const c = finLib.colors[r.color]; if (c) await finishDialog(c, 'color'); continue; }
+    if (r.importFile) { await importFinishFile(); continue; }
+    if (r.exportLib) { exportFinLib(); continue; }
+    return;
+  }
+}
+/* small sizes (thickness, slats, gaps): millimetres, or inches with decimals */
+function smallInput(val, onSet, {min = 0, max = 100} = {}) {
+  const imp = isImp(doc.units), show = v => imp ? tn(v / IN, 3) + '"' : tn(v * 10, 1) + ' mm';
+  const i = h('input', {type: 'text', spellcheck: 'false', autocomplete: 'off'}); i.value = show(val);
+  i.addEventListener('change', () => {
+    const v = parseLen(i.value, imp ? 'in' : 'mm');
+    if (!isFinite(v) || v < min || v > max) { i.classList.add('bad'); setTimeout(() => { i.classList.remove('bad'); i.value = show(val); }, 900); return; }
+    val = v; i.value = show(v); onSet(v);
+  });
+  i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); });
+  return i;
+}
+function pictureFile(file) {   // a picture, made smaller if it's big: {img: JPEG data URL, avg: its average colour, aspect: height / width}
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      try {
+        const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k));
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, W, H);
+        const px = g.getImageData(0, 0, W, H).data; let r = 0, gg = 0, b = 0, n = 0;
+        for (let i = 0; i < px.length; i += 16) { r += px[i]; gg += px[i + 1]; b += px[i + 2]; n++; }
+        const hx = v => Math.round(v / n).toString(16).padStart(2, '0');
+        URL.revokeObjectURL(url); resolve({img: cv.toDataURL('image/jpeg', .86), avg: '#' + hx(r) + hx(gg) + hx(b), aspect: H / W});
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not a picture')); };
+    im.src = url;
+  });
+}
+/* make or change one of your own finishes. kind: 'panel', 'image' (wallpaper or a photo) or 'color' (a paint colour).
+ * Resolves to what was saved, or null */
+function finishDialog(def, kind = 'panel', asNew = false) {
+  const editing = !asNew && !!def && (kind === 'color' ? finLib.colors.includes(def) : finLib.panels.some(p => p.id === def.id));
+  if (kind === 'color') return colorDialog(def, editing);
+  const imp = isImp(doc.units);
+  const d = cleanFinish(Object.assign(kind === 'image'
+    ? {type: 'image', w: 53, h: 1005, t: .1, imgW: 53, imgH: 53, sheen: .1, per: 1, seam: 0, grain: 0}
+    : {type: 'slat', w: imp ? 24 * IN : 60, h: imp ? 48 * IN : 120, t: 2, col: '#c9a57c', col2: '#1c1b1a', pitch: 4, slat: 2.7, depth: 1, dir: 'v', grain: .7, sheen: .15, seam: 1, vary: .4, per: 1}, def || {}));
+  if (def && def.img) d.img = def.img;
+  const T = v => { const i = h('input', {type: 'text', maxlength: 120}); i.value = v || ''; return i; };
+  const brand = T(d.brand), name = T(def ? d.name : ''), shop = T(d.shop), url = T(d.url); url.placeholder = 'https://…'; brand.placeholder = 'For example: Art3d';
+  name.placeholder = kind === 'image' ? 'For example: Herringbone, sage' : 'For example: Acoustic slat, walnut';
+  const file = h('input', {type: 'file', accept: 'image/*'}), picState = h('span', {class: 'muted fpic'});   // kept across rebuilds so it remembers the file
+  let aspect = d.imgH / d.imgW;   // a picture keeps its proportions when you give one of its sizes
+  file.addEventListener('change', async () => {
+    const fl = file.files && file.files[0]; if (!fl) return;
+    try { const p = await pictureFile(fl); d.img = p.img; d.col = p.avg; aspect = p.aspect; d.imgH = Math.round(d.imgW * aspect * 10) / 10; build(); preview(); }
+    catch (e) { toast('That file isn’t a picture this browser can open. Try a JPEG or PNG.'); }
+  });
+  const price = h('input', {type: 'number', min: 0, step: .01}); price.value = d.price || '';
+  const per = h('input', {type: 'number', min: 1, step: 1}); per.value = d.per || 1;
+  const prev = h('img', {class: 'fprevimg', alt: 'Preview'}), note = h('p', {class: 'muted fprevnote'});
+  let timer = 0, token = 0;
+  const preview = () => { clearTimeout(timer); timer = setTimeout(() => { const my = ++token; prev.style.background = finPlanColor(d); finSwatch(cleanFinish(d)).then(u => { if (my === token && u) prev.src = u; }); }, 180); };
+  const form = h('div', {class: 'fform'}), add = (...xs) => form.append(...xs.filter(Boolean));
+  const colIn = (key) => { const i = h('input', {type: 'color', class: 'fcolin'}); i.value = d[key]; i.addEventListener('input', () => { d[key] = i.value.toLowerCase(); preview(); }); return i; };
+  const set = (k, v) => { d[k] = v; preview(); };
+  const build = () => {   // the fields that matter for this kind of panel
+    form.textContent = '';
+    add(row('Brand', brand), row('Name', name));
+    if (kind === 'image') {
+      picState.textContent = d.img ? (file.files && file.files.length ? '' : 'A picture is loaded. Choose another to replace it.') : '';
+      add(h('label', {class: 'prow'}, h('span', {}, 'Picture'), file), d.img && !(file.files && file.files.length) ? h('div', {class: 'prow'}, h('span', {}), picState) : null,
+        h('p', {class: 'muted fhint'}, 'One repeat of the pattern, or a photo of the panel taken straight on. Then say how big that piece is on the wall.'),
+        row('Picture width', lenInput(d.imgW, v => { d.imgW = v; d.imgH = clamp(Math.round(v * aspect * 10) / 10, 1, 1000); build(); preview(); }, {min: 1, max: 1000})),
+        row('Picture height', lenInput(d.imgH, v => { d.imgH = v; d.imgW = clamp(Math.round(v / aspect * 10) / 10, 1, 1000); build(); preview(); }, {min: 1, max: 1000})),
+        row('Thickness', smallInput(d.t, v => set('t', v), {min: .05, max: 20})),
+        row('Roll width', lenInput(d.w, v => set('w', v), {min: 1, max: 1000})), row('Roll length', lenInput(d.h, v => set('h', v), {min: 1, max: 5000})));
+    } else {
+      const type = h('select', {}); PANEL_TYPES.filter(p => p[0] !== 'image').forEach(([v, n]) => type.append(h('option', {value: v}, n))); type.value = d.type;
+      type.addEventListener('change', () => { d.type = type.value; if (d.type === 'wainscot' && !d.height) d.height = d.h; if (d.type === 'planks') { d.dir = 'h'; d.h = d.pitch; } build(); preview(); });
+      const t = d.type, ribs = ['slat', 'flute', 'print', 'shiplap', 'planks', 'geo', 'tri', 'bamboo'].includes(t), relief = t !== 'print';
+      const words = {slat: ['Slat width', 'Gap'], flute: ['Slat width', 'Groove'], print: ['Stripe width', 'Line'], shiplap: ['Board width', 'Groove'], planks: ['Board width', 'Joint'], geo: ['Strip width', 'Groove'], tri: ['Ridge width', 'Groove'], bamboo: ['Strip width', 'Gap']}[t] || [];
+      add(row('Style', type), row('Panel width', lenInput(d.w, v => set('w', v), {min: 1, max: 1000})), row('Panel height', lenInput(d.h, v => set('h', v), {min: 1, max: 1000})),
+        row('Thickness', smallInput(d.t, v => { set('t', v); if (d.depth > v) d.depth = v; }, {min: .05, max: 20})),
+        h('label', {class: 'prow'}, h('span', {}, t === 'slat' ? 'Slats' : 'Colour'), colIn('col')),
+        ribs || t === 'tri' ? h('label', {class: 'prow'}, h('span', {}, t === 'slat' ? 'Felt' : t === 'print' ? 'Lines' : t === 'planks' ? 'Other tone' : 'Grooves'), colIn('col2')) : null);
+      if (ribs) add(row(words[0], smallInput(d.slat, v => { const gap = d.pitch - d.slat; d.slat = v; set('pitch', v + gap); }, {min: .1, max: 150})),
+        row(words[1], smallInput(d.pitch - d.slat, v => set('pitch', d.slat + v), {min: .02, max: 50})));
+      if (relief) add(row(t === 'slat' ? 'Slats stand out' : 'Relief', smallInput(d.depth, v => set('depth', Math.min(v, d.t)), {min: 0, max: 20})));
+      if (t === 'wainscot') add(row('Raised panels', numInput(d.frames, v => set('frames', clamp(Math.round(v), 1, 8)))));
+      if (['slat', 'flute', 'print', 'shiplap', 'planks', 'bamboo'].includes(t)) add(h('div', {class: 'prow'}, h('span', {}, 'Runs'), segCtl([['v', 'Up and down'], ['h', 'Across']], d.dir, v => { d.dir = v; build(); preview(); }, 'Direction')));
+      add(h('div', {class: 'prow'}, h('span', {}, 'Wood grain'), segCtl([['0', 'None'], ['0.4', 'Light'], ['0.8', 'Strong']], String(d.grain >= .6 ? .8 : d.grain >= .2 ? .4 : 0), v => { d.grain = +v; build(); preview(); }, 'Wood grain')));
+    }
+    const surf = d.metal ? 'metal' : d.sheen >= .45 ? 'gloss' : d.sheen >= .2 ? 'satin' : 'matt';
+    add(h('div', {class: 'prow'}, h('span', {}, 'Surface'), segCtl([['matt', 'Matt'], ['satin', 'Satin'], ['gloss', 'Gloss'], ['metal', 'Metallic']], surf,
+      v => { d.metal = v === 'metal' ? 1 : 0; d.sheen = {matt: .06, satin: .25, gloss: .55, metal: .6}[v]; build(); preview(); }, 'Surface')));
+    add(h('div', {class: 'psh', style: 'margin-top:12px'}, 'Where to buy (optional)'), row('Shop', shop), row('Link', url), row('Price', price), row(kind === 'image' ? 'Rolls per pack' : 'Panels per pack', per));
+  };
+  build(); preview();
+  const body = h('div', {class: 'fdlg'}, form, h('div', {class: 'fprev'}, prev, note));
+  note.textContent = 'How it looks on a wall, about 90 cm (3 ft) across.';
+  const buttons = [{label: 'Cancel', value: null}];
+  if (editing) buttons.push({label: 'Delete', danger: true, value: 'delete'});
+  buttons.push({label: editing ? 'Save' : 'Add to yours', primary: true, value: 'ok'});
+  setTimeout(() => (editing ? name : brand).focus(), 40);
+  const title = editing ? 'Edit ' + (kind === 'image' ? 'wallpaper' : 'panel') : kind === 'image' ? 'Import wallpaper or a photo' : asNew ? 'Make your own version' : 'Import a panel';
+  return showModal({title, body, wide: true, buttons}).then(async v => {
+    clearTimeout(timer);
+    if (v === 'delete') {
+      if (!await confirmDlg('Delete this finish?', `${finTitle(d)} goes from your list. Drawings that use it keep their own copy${d.type === 'image' ? ', without the picture' : ''}.`, 'Delete', true)) return null;
+      finLib.panels = finLib.panels.filter(p => p.id !== def.id); saveFinLib(); renderPanel(); return null;
+    }
+    if (v !== 'ok') return null;
+    if (kind === 'image' && !d.img) { toast('Choose a picture first.'); return finishDialog(Object.assign({}, d, {id: editing ? def.id : null}), kind, !editing); }
+    Object.assign(d, {brand: brand.value, name: name.value, shop: shop.value, url: url.value, price: +price.value || null, per: +per.value || 1});
+    if (d.type === 'wainscot' && !d.height) d.height = d.h;
+    const saved = cleanFinish(Object.assign({}, d, {id: editing ? def.id : newFid()}));
+    if (d.img) saved.img = d.img;
+    const old = finLib.panels; finLib.panels = editing ? old.map(p => p.id === saved.id ? saved : p) : [...old, saved];
+    if (!saveFinLib()) { finLib.panels = old; toast('There isn’t room in this browser’s storage for that. Try a smaller picture, or delete some of yours.', 4200); return null; }
+    if (doc.walls.some(w => w.cover === saved.id)) change(syncDocFinishes); else renderPanel();
+    toast(editing ? 'Saved.' : `${finTitle(saved)} is in your list, for all your drawings in this browser.`);
+    return saved;
+  });
+}
+function colorDialog(def, editing) {
+  const c = Object.assign({hex: '#d9cfc1', brand: '', name: '', code: ''}, def || {});
+  const T = (v, ph) => { const i = h('input', {type: 'text', maxlength: 60, placeholder: ph}); i.value = v || ''; return i; };
+  const brand = T(c.brand, 'For example: Benjamin Moore'), name = T(c.name, 'For example: Chantilly Lace'), code = T(c.code, 'For example: OC-65');
+  const pick = h('input', {type: 'color', class: 'fcolin'}); pick.value = c.hex;
+  const hexT = h('input', {type: 'text', maxlength: 7, spellcheck: 'false'}); hexT.value = c.hex;
+  pick.addEventListener('input', () => { hexT.value = pick.value; });
+  hexT.addEventListener('change', () => { const v = hexT.value.trim().replace(/^([0-9a-f]{6})$/i, '#$1'); if (hexOk(v)) pick.value = v.toLowerCase(); else hexT.value = pick.value; });
+  const body = h('div', {class: 'objdlg'}, row('Brand', brand), row('Name', name), row('Code', code), h('div', {class: 'prow'}, h('span', {}, 'Colour'), h('div', {class: 'fhex'}, pick, hexT)),
+    h('p', {class: 'muted', style: 'margin:10px 0 0;font-size:12px'}, 'Paint makers list a hex or RGB value on each colour’s page. It goes with the colour swatches for walls, in all your drawings in this browser.'));
+  const buttons = [{label: 'Cancel', value: null}];
+  if (editing) buttons.push({label: 'Delete', danger: true, value: 'delete'});
+  buttons.push({label: editing ? 'Save' : 'Add colour', primary: true, value: 'ok'});
+  setTimeout(() => brand.focus(), 40);
+  return showModal({title: editing ? 'Edit paint colour' : 'Add a paint colour', body, buttons}).then(v => {
+    if (v === 'delete') { finLib.colors = finLib.colors.filter(x => x !== def); saveFinLib(); renderPanel(); return null; }
+    if (v !== 'ok') return null;
+    const saved = {hex: pick.value.toLowerCase(), brand: brand.value.trim().slice(0, 40), name: name.value.trim().slice(0, 60) || pick.value.toLowerCase(), code: code.value.trim().slice(0, 30)};
+    finLib.colors = editing ? finLib.colors.map(x => x === def ? saved : x) : [...finLib.colors, saved];
+    saveFinLib(); renderPanel(); return saved;
+  });
+}
+function exportFinLib() {
+  const data = {format: 'floorplanner', kind: 'finishes', version: 1, exportedAt: new Date().toISOString(), colors: finLib.colors, panels: finLib.panels};
+  saveFile(new Blob([JSON.stringify(data)], {type: 'application/json'}), 'Wall finishes.json').then(r => { if (r !== 'cancelled') toast('Exported your colours, panels and wallpaper'); });
+}
+/* add colours and finishes from a file (or carried by a drawing) to yours; returns how many were new */
+function mergeFinishes(colors, panels) {
+  let n = 0;
+  for (const c of Array.isArray(colors) ? colors : []) {
+    if (!c || !hexOk(c.hex) || finLib.colors.some(x => x.hex === c.hex.toLowerCase() && x.name === String(c.name || ''))) continue;
+    finLib.colors.push({hex: c.hex.toLowerCase(), brand: String(c.brand || '').slice(0, 40), name: String(c.name || c.hex).slice(0, 60), code: String(c.code || '').slice(0, 30)}); n++;
+  }
+  for (const p of Array.isArray(panels) ? panels : []) {
+    const f = cleanFinish(p); if (!f || !isMineId(f.id)) continue;
+    const have = finLib.panels.find(x => x.id === f.id);
+    if (have) { if (!have.img && f.img) { have.img = f.img; n++; } continue; }
+    finLib.panels.push(f); n++;
+  }
+  if (n && !saveFinLib()) toast('There isn’t room in this browser’s storage for all of those finishes.', 4200);
+  return n;
+}
+function importFinishFile() {
+  return new Promise(resolve => {
+    const fi = h('input', {type: 'file', accept: '.json,application/json'});
+    fi.addEventListener('change', async () => {
+      const fl = fi.files && fi.files[0]; if (!fl) { resolve(); return; }
+      try {
+        const data = JSON.parse(await fl.text());
+        if (!data || data.kind !== 'finishes') { toast('That isn’t a wall finishes file. Use Export yours to make one.'); resolve(); return; }
+        const n = mergeFinishes(data.colors, data.panels); renderPanel();
+        toast(n ? `Added ${n} finish${n === 1 ? '' : 'es'} to yours.` : 'You already have everything in that file.');
+      } catch (e) { toast('That file couldn’t be read.'); }
+      resolve();
+    });
+    fi.click();
+  });
+}
+/* pictures of your own wallpaper used in drawings, to put in an exported file */
+function finishImagesFor(docs) {
+  const out = {};
+  for (const d of docs) for (const w of d.walls || []) {
+    if (!isMineId(w.cover) || out[w.cover]) continue;
+    const f = finLib.panels.find(p => p.id === w.cover); if (f && f.img) out[w.cover] = f.img;
+  }
+  return Object.keys(out).length ? out : null;
+}
 function showHelp() {
   const K = (k, d) => [h('kbd', {}, k), h('span', {}, d)];
   const body = h('div', {class: 'help'},
@@ -3007,6 +3585,11 @@ function showHelp() {
     h('p', {}, 'Custom objects in the library has two 3D printers (Bambu Lab H2C and Anker M5), wall shelves and a pegboard for the wall or on a stand. New object makes your own: give it a name, a shape, a colour, its size and height, and how far off the floor it sits. It stays in the library for all your drawings in this browser; drawings you save or export carry their own copy. While placing one, Edit… changes it or removes it from the library.'),
     h('h3', {}, 'Wall colours and patterns'),
     h('p', {}, 'With nothing selected, Walls in the panel sets a colour and a pattern (brick, concrete block, wood panels, shiplap, tiles or stripes) for every wall. Select one or more walls to give them their own. Walls with a finish show their colour and hatching on the plan, and their colour and pattern in 3D.'),
+    h('p', {}, 'The + after the colour swatches saves a paint colour by its brand, name and code, so it’s there for every drawing.'),
+    h('h3', {}, 'Wall panels and wallpaper'),
+    h('p', {}, 'Select a wall and choose Add panels or wallpaper. Nineteen panels come with the app (MURdesign, MSI, YU LI 3DH, AKUMAX, STICKEEP, Art3d, WOWSTAR, Artika, Home Decorators, TONOR, Zenwood and HDG, from Home Depot, Amazon.ca, Costco and Ceramed). They’re at their real sizes and colours, with the price each shop listed on ' + PANEL_DATE + '. The last four are the best of the rest for value and quality, marked Best value, Top rated, Premium and Real wood. Then choose the side of the wall (named after the room it faces), whether it goes to the ceiling or part way up, and the whole wall or part of it. The panel tells you the area and how many panels or packs to buy.'),
+    h('p', {}, 'On the plan, panels show as a strip of their colour along that face. In 3D, slats stand out from their felt, and grooves, boards, raised panels, tiles, bamboo and wood grain are drawn at their real size. Doors keep their casings clear and windows their sills.'),
+    h('p', {}, 'Import a panel to make your own from a style, a size and colours, with a preview as you go, or Copy one from the shops to change it. Import wallpaper takes a picture of one repeat of a pattern, or a photo of a panel taken straight on, and how big that piece is on the wall. Yours are kept in this browser for all your drawings; drawings that use them carry their own copy, and exported drawing files include the pictures. Export yours and Import a file move them to another browser.'),
     h('h3', {}, 'Install as an app'),
     h('p', {}, 'Floor Planner can be installed and then works offline. In Chrome or Edge, use the Install button in the top bar or the install icon in the address bar. On iPhone or iPad, open it in Safari, tap Share, then Add to Home Screen. In Safari on a Mac, choose File → Add to Dock.'),
     h('p', {}, 'On a computer or an Android phone, the installed app and the website share the same saved drawings. On iPhone and iPad, the Home Screen app keeps its own drawings, separate from Safari: move them with Export → All saved drawings and Import.'),
@@ -3083,7 +3666,7 @@ function wire() {
    The viewer lives in view3d.js and is loaded only when 3D is opened, so the editor never
    depends on it. It gets a plain copy of the drawing and can't change it. If it fails in any
    way, it is closed and the plan carries on. */
-const V3D_API = 7, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
+const V3D_API = 8, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
 let v3d = null, v3dLoading = null, v3dLast = null;   // v3dLast: how the 3D view was left, to pick up there next time
 const v3dKey = () => current.id || 'unsaved:' + doc.name;
 function v3dOptions() { return Object.assign({furniture: true, people: true, labels: true}, prefs.v3d || {}); }
@@ -3144,7 +3727,7 @@ function surfaceUnder(it) {
   return top;
 }
 function model3D() {   // a plain, read-only copy of the drawing for the viewer
-  const jm = jointMap(doc), walls = [], openings = [], profiles = new Map();
+  const jm = jointMap(doc), walls = [], openings = [], profiles = new Map(), finishes = {}, panels = [];
   for (const w of doc.walls) {
     const Lw = wLen(w); if (Lw < .01) continue;
     const prof = wallProfile(w, Lw), g = wallEnds(w, jm), at = (s, side) => add(add(g.a, mul(g.u, s)), mul(g.n, side * g.t)), parts = [], fin = wallFinish(w);
@@ -3155,6 +3738,11 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
       parts.push({poly: poly.map(q => ({x: q.x, y: q.y})), h: seg.h});
     }
     if (parts.length) walls.push({parts, color: fin.color, pattern: fin.pattern});
+    const cf = w.cover ? finishById(w.cover) : null;
+    if (cf) {
+      if (!finishes[w.cover]) finishes[w.cover] = finishWithImg(cf);
+      for (const fc of coverFaces(w, jm, cf)) panels.push({f: w.cover, o: {x: fc.o.x, y: fc.o.y}, u: {x: fc.u.x, y: fc.u.y}, n: {x: fc.n.x, y: fc.n.y}, rects: fc.rects});
+    }
   }
   for (const o of doc.openings) {
     const w = byId(o.wallId); if (!w) continue;
@@ -3167,7 +3755,7 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
       center: {x: c.x, y: c.y}, u: {x: u.x, y: u.y}, n: {x: n.x, y: n.y}, width: s1 - s0, thickness: w.thickness, hinge: !!o.hinge, swing: !!o.swing,
       wallH, sill, head: sill + opHeight(o), color: fin.color, pattern: fin.pattern});
   }
-  return {api: V3D_API, defaultHeight: doc.ceilingHeight, walls, openings,
+  return {api: V3D_API, defaultHeight: doc.ceilingHeight, walls, openings, finishes, panels,
     rooms: doc.rooms.map(r => { const l = roomLabelPos(r); return {name: r.name, color: r.color, ceiling: roomCeiling(r), pts: r.pts.map(q => ({x: q.x, y: q.y})), label: {x: l.x, y: l.y}}; }),
     items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, base: ON_SURFACE.has(it.type) ? surfaceUnder(it) : 0,
       zH: hasHeight(it) ? objH(it) : null, zE: hasElev(it) ? objE(it) : 0, color: it.type === 'custom' ? it.color : null, shape: it.type === 'custom' ? it.shape : null}; })};
@@ -3288,7 +3876,8 @@ function init() {
 init();
 window.__fp = {get doc() { return doc; }, view, sel, get tool() { return tool; }, parseLen, fmtLen, detectFaces, buildExport, buildExample, loadDoc, importFiles, readIndex,
   open3D, close3D, model3D, setPersonStyle, personSize, get prefs() { return prefs; }, lengthLabelAt: (x, y) => { const w = wallLabelAt(P(x, y)); return w ? w.id : null; }, get ghost() { return cur.ghost; }, setSel: ids => { setSel(ids); requestRender(); }, get v3d() { return v3d && v3d.ctrl; }, get v3dOpen() { return !!v3d; }, get histLength() { return hist.u.length; },
-  normalizeDoc, objH, objE, surfaceUnder, wallFinish, get customDefs() { return customDefs; }};
+  normalizeDoc, objH, objE, surfaceUnder, wallFinish, get customDefs() { return customDefs; },
+  get finLib() { return finLib; }, BUILTIN, PANELS, cleanFinish, coverFaces: (w, d) => coverFaces(w, jointMap(d || doc), null, d || doc), applyCover, removeCover, pickCover, finishDialog, sideNames, finSwatch, mergeFinishes, finishById, coversSVG};
 })();
 </script>
 </body>
