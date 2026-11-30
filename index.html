@@ -138,6 +138,16 @@ input.bad{border-color:var(--danger)!important;background:#fff5f5!important}
 .pbtn.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
 .pbtn.dark:hover{background:#000}
 .swatches{display:flex;flex-wrap:wrap;gap:7px}
+.pblock{margin:9px 0}.pblock>span{display:block;color:var(--ink-2);margin-bottom:6px}
+.swc{width:26px;height:26px;padding:0;border:1px solid rgba(0,0,0,.18);border-radius:50%;background:conic-gradient(#e66,#ec6,#6c6,#6ce,#66e,#c6e,#e66);cursor:pointer;overflow:hidden}
+.swc::-webkit-color-swatch-wrapper{padding:0}.swc::-webkit-color-swatch{border:0;border-radius:50%;opacity:0}.swc::-moz-color-swatch{border:0;opacity:0}
+.pats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.pat{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:10.5px;color:var(--ink-2);line-height:1.1;min-width:0}
+.pat svg{width:30px;height:30px;border-radius:5px;border:1px solid rgba(0,0,0,.14);display:block}
+.pat:hover{background:#fff;border-color:var(--rule)}.pat[aria-checked=true]{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+.objdlg .prow{grid-template-columns:110px minmax(0,1fr)}
+.objdlg .prow input[type=text]{height:32px;border:1px solid var(--rule);border-radius:7px;background:#fff;padding:0 8px;width:100%}
+.libb.newobj span{color:var(--accent-ink)}
 .sw{width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.18);padding:0}
 .sw[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
 .stat{display:flex;justify-content:space-between;gap:10px;margin:5px 0;color:var(--ink-2)}
@@ -456,13 +466,18 @@ const LIB = {
   workbench: {n: 'Workbench', cat: 5, wall: 1, s: [[180, 75], [72, 30]]},
   filecab: {n: 'File cabinet', cat: 5, wall: 1, s: [[47, 62], [18, 25]]},
   printer: {n: 'Printer', cat: 5, wall: 1, s: [[55, 60], [22, 24]]},
+  h2c: {n: 'Bambu Lab H2C', full: '3D printer, Bambu Lab H2C', cat: 6, s: [[49.2, 51.4], [19.4, 20.2]]},
+  m5: {n: 'Anker M5', full: '3D printer, Anker M5', cat: 6, s: [[50.2, 43.8], [19.8, 17.2]]},
+  shelves: {n: 'Wall shelves', cat: 6, wall: 1, s: [[80, 25], [32, 10]]},
+  pegboard: {n: 'Pegboard', cat: 6, wall: 1, mount: {wall: [[120, 4], [48, 1.5]], stand: [[120, 50], [48, 20]]}},
+  custom: {n: 'Custom object', cat: 6, user: 1, s: [[60, 60], [24, 24]]},
   standing: {n: 'Standing', cat: 4, person: 1},
   walking: {n: 'Walking', cat: 4, person: 1},
   sitting: {n: 'Sitting', cat: 4, person: 1},
   wheelchair: {n: 'Wheelchair', cat: 4, person: 1},
 };
-const CATS = ['Doors and windows', 'Stairs and structure', 'Kitchen and bath', 'Furniture', 'People', 'Office and media'], CAT_ORDER = [0, 1, 2, 3, 5, 4];
-const isFurnCat = c => c === 2 || c === 3 || c === 5;   // what the Furniture switch in exports and 3D covers
+const CATS = ['Doors and windows', 'Stairs and structure', 'Kitchen and bath', 'Furniture', 'People', 'Office and media', 'Custom objects'], CAT_ORDER = [0, 1, 2, 3, 5, 6, 4];
+const isFurnCat = c => c === 2 || c === 3 || c === 5 || c === 6;   // what the Furniture switch in exports and 3D covers
 /* a TV or whiteboard hangs on the wall or stands on its own; the footprint follows */
 const MOUNTS = [['wall', 'On the wall'], ['stand', 'On a stand']];
 const mountOf = t => prefs.mounts && prefs.mounts[t] === 'stand' ? 'stand' : 'wall';
@@ -479,6 +494,69 @@ function personSize(type, style, height) {
   const k = height / PERSON_BASE[style], b = PERSON_FOOT[type][style]; return [b[0] * k, b[1] * k];
 }
 function fitPerson(it) { [it.w, it.h] = personSize(it.type, it.style, it.height); }
+/* object heights: a typical height (cm, inches) that each object can change; things that hang on a wall also have a
+   height off the floor. null: worked out from the object (its size, mounting, or what it stands on) */
+const OBJ_H = {counter: [90, 36], ksink: [90, 36], stove: [90, 36], fridge: [180, 70], washer: [85, 34], vanity: [86, 34], bathtub: [56, 22],
+  bed: [100, 40], sofa: [82, 32], armchair: [82, 32], beanbag: null, table: [76, 30], rtable: [76, 30], desk: [76, 30], wardrobe: [200, 79], bookshelf: [200, 79],
+  box: [45, 18], tv: null, whiteboard: null, workbench: [91, 36], filecab: [132, 52], printer: null, h2c: [62.6, 24.6], m5: [47, 18.5], shelves: [80, 32], pegboard: null, custom: null};
+const OBJ_E = {tv: null, whiteboard: [90, 36], shelves: [100, 40], pegboard: [100, 40], custom: [0, 0]};
+const OBJ_LIMITS = {height: {min: 1, max: 1000}, elev: {min: 0, max: 2000}};
+const H_NOTE = {counter: 'To the worktop', ksink: 'To the worktop', stove: 'To the hob', vanity: 'To the top of the basin', bathtub: 'To the rim of the bath',
+  bed: 'To the top of the headboard', sofa: 'To the top of the back', armchair: 'To the top of the back', table: 'To the tabletop', rtable: 'To the tabletop',
+  desk: 'To the desktop. The chair stays the same.', workbench: 'To the top of the bench', bookshelf: 'Taller shelves get more shelves', filecab: 'Taller cabinets get more drawers',
+  shelves: 'From the bottom of the lowest shelf to the top of the highest', h2c: 'Sits on a desk, table or counter if there’s one under it', m5: 'Sits on a desk, table or counter if there’s one under it',
+  printer: 'Sits on a desk, table or counter if there’s one under it'};
+const E_NOTE = {tv: 'To the bottom of the screen', whiteboard: 'To the bottom of the board', pegboard: 'To the bottom of the board', shelves: 'To the lowest shelf', custom: 'To the bottom of the object'};
+const pickU = (v, units = doc.units) => isImp(units) ? v[1] * IN : v[0];
+const hasHeight = it => it.type in OBJ_H && !(it.type === 'tv' && it.mount !== 'stand');
+const hasElev = it => it.type in OBJ_E && !((it.type === 'tv' || it.type === 'whiteboard' || it.type === 'pegboard') && it.mount === 'stand');
+function defHeight(it) {
+  const t = it.type, v = OBJ_H[t];
+  if (v) return pickU(v);
+  if (t === 'beanbag') return clamp(Math.min(it.w, it.h) * .85, 35, 95);
+  if (t === 'tv') return pickU([50, 20]);                                  // the stand
+  if (t === 'whiteboard') return clamp(it.w * .67, 50, 150);               // the board
+  if (t === 'printer') return surfaceUnder(it) > 0 ? pickU([24, 9.5]) : pickU([113, 44.5]);
+  if (t === 'pegboard') return it.mount === 'stand' ? pickU([180, 71]) : pickU([60, 24]);
+  if (t === 'custom') return 60;
+  return 0;
+}
+function defElev(it) {
+  if (it.type === 'tv') return Math.max(40, 125 - Math.min(it.w * .5625, 200) / 2);   // the middle of the screen about 1.25 m up
+  const v = OBJ_E[it.type]; return v ? pickU(v) : 0;
+}
+const objH = it => it.height > 0 && !isPerson(it.type) ? it.height : defHeight(it);
+const objE = it => Number.isFinite(it.elev) && it.elev >= 0 ? it.elev : defElev(it);
+/* your own objects: made in the New object dialog, kept in this browser for every drawing. Each placed object carries
+   its own copy (name, shape, colour, height), so a drawing looks the same wherever it's opened */
+const CSHAPES = [['box', 'Box'], ['round', 'Rounded'], ['cyl', 'Cylinder']];
+const OBJ_COLORS = [['#c9b79c', 'Oak'], ['#8a6a4f', 'Walnut'], ['#f3f1ec', 'White'], ['#b9bec4', 'Grey'], ['#4a4f56', 'Graphite'], ['#2b2d31', 'Black'],
+  ['#9db2c7', 'Blue'], ['#a9bfa0', 'Green'], ['#e0b860', 'Yellow'], ['#d78b6f', 'Orange'], ['#c96d6d', 'Red'], ['#b59ccc', 'Purple']];
+const hexOk = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+function customFields(it) {
+  return {cid: String(it.cid ?? '').slice(0, 40), name: String(it.name ?? '').trim().slice(0, 60) || 'Custom object',
+    shape: CSHAPES.some(c => c[0] === it.shape) ? it.shape : 'box', color: hexOk(it.color) ? it.color.toLowerCase() : OBJ_COLORS[0][0], wall: !!it.wall};
+}
+function loadCustomDefs() {
+  let a; try { a = JSON.parse(lsGet(LS.custom) || '[]'); } catch (e) { a = []; }
+  if (!Array.isArray(a)) return [];
+  const N = (v, d) => Number.isFinite(+v) ? +v : d;
+  return a.filter(d => d && typeof d === 'object' && d.id).slice(0, 200).map(d => Object.assign(customFields({...d, cid: d.id}), {id: String(d.id).slice(0, 40),
+    w: clamp(N(d.w, 60), 2, 5000), d: clamp(N(d.d, 60), 2, 5000), h: clamp(N(d.h, 60), 1, 1000), elev: clamp(N(d.elev, 0), 0, 2000)}));
+}
+const saveCustomDefs = defs => lsSet(LS.custom, JSON.stringify(defs.map(({id, name, shape, color, wall, w, d, h, elev}) => ({id, name, shape, color, wall, w, d, h, elev}))));
+/* wall finishes: a colour and a pattern, for the whole drawing or per wall. Patterns show in the plan and in 3D */
+const WALL_COLORS = [['#f4f2ed', 'Warm white'], ['#ffffff', 'White'], ['#e6e1d8', 'Linen'], ['#d3cbbf', 'Greige'], ['#c6cfbf', 'Sage'], ['#c3d0dc', 'Mist'], ['#e9d3c9', 'Blush'],
+  ['#d8b45e', 'Ochre'], ['#c58f78', 'Terracotta'], ['#a65f4b', 'Brick red'], ['#5f7468', 'Forest'], ['#3f5068', 'Navy'], ['#56595e', 'Charcoal'], ['#2c2d30', 'Black']];
+const WALL_PATTERNS = [['plain', 'Plain'], ['brick', 'Brick'], ['block', 'Concrete block'], ['wood', 'Wood panels'], ['shiplap', 'Shiplap'], ['tiles', 'Tiles'], ['stripes', 'Stripes']];
+const WALL_DEFAULT = '#f4f2ed';
+const patOk = v => WALL_PATTERNS.some(p => p[0] === v);
+/* what a wall looks like: its own finish, else the drawing's. `set` is false when nothing was chosen anywhere (dark walls in the plan) */
+function wallFinish(w, d = doc) {
+  const color = w.color || d.wallColor || null, pattern = w.pattern || d.wallPattern || 'plain';
+  return {color: color || WALL_DEFAULT, pattern, set: !!color || pattern !== 'plain'};
+}
+const isDarkHex = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; return (.299 * r + .587 * g + .114 * b) / 255 < .5; };
 const OPTYPES = ['door', 'door2', 'slide', 'window', 'open'];
 const ROOM_COLORS = [['#efe6d3', 'Sand'], ['#dce9dc', 'Sage'], ['#dbe7f1', 'Sky'], ['#f1dfda', 'Rose'], ['#e6e0ef', 'Lilac'], ['#f2eac6', 'Butter'], ['#e3e5e1', 'Stone'], ['#ffffff', 'White']];
 const ROOM_NAMES = ['Living room', 'Kitchen', 'Dining room', 'Bedroom', 'Primary bedroom', 'Guest room', 'Bathroom', 'En suite', 'Powder room', 'Hallway', 'Entry', 'Office', 'Closet', 'Walk-in closet', 'Laundry', 'Pantry', 'Garage', 'Storage', 'Family room', 'Balcony', 'Porch', 'Utility'];
@@ -487,6 +565,7 @@ function defSize(t) {
   if (L.person) { const st = personStyle(prefs.personStyle); return personSize(t, st, personDefaultHeight(st)); }
   if (L.op) return imp ? L.w[1] * IN : L.w[0];
   if (L.mount) return mountSize(t, mountOf(t));
+  if (L.user && placeCustom) return [placeCustom.w, placeCustom.d];
   const [m, i] = L.s; return imp ? [i[0] * IN, i[1] * IN] : m.slice();
 }
 
@@ -601,6 +680,31 @@ const SYM = {
   printer(w, h) {   // scanner glass on top, control panel at the front
     return R(-w / 2, -h / 2, w, h, 'sym', 3) + R(-w * .38, -h * .4, w * .76, h * .52, 'symB', 2) + R(w * .08, h * .2, w * .32, h * .17, 'symF', 1.5) + Pt(M(-w * .38, h * .3) + `H${f(-w * .02)}`, 'symT');
   },
+  h2c(w, h) {   // enclosed 3D printer from above: glass lid, the door at the front, the screen on the front frame
+    return R(-w / 2, -h / 2, w, h, 'sym', 3) + R(-w * .4, -h * .4, w * .8, h * .72, 'symB', 2) + Pt(M(-w * .4, -h * .04) + `H${f(w * .4)}`, 'symD')
+      + Pt(M(-w / 2 + 2, h / 2 - 3) + `H${f(w / 2 - 2)}`, 'symT') + R(w * .14, h * .36, w * .24, h * .1, 'symF', 1);
+  },
+  m5(w, h) {   // open-frame 3D printer from above: base, the bed in the middle, the gantry across it, the screen at the front
+    return R(-w / 2, -h / 2 + h * .06, w, h * .88, 'sym', 2.5) + R(-w * .26, -h * .3, w * .52, h * .56, 'symB', 1.5)
+      + R(-w * .46, -h * .07, w * .92, h * .07, 'symF', 1) + R(-w * .48, -h * .1, w * .07, h * .13, 'symF', 1) + R(w * .41, -h * .1, w * .07, h * .13, 'symF', 1)
+      + R(w * .2, h * .32, w * .22, h * .1, 'symH', 1);
+  },
+  shelves(w, h) {   // above the floor, so dashed; brackets show where it's fixed
+    return R(-w / 2, -h / 2, w, h, 'symE', 1) + R(-w * .3 - 1, -h / 2, 2, h * .7, 'symF') + R(w * .3 - 1, -h / 2, 2, h * .7, 'symF');
+  },
+  pegboard(w, h, it) {
+    if (it && it.mount === 'stand') {   // a board between two feet on castors
+      return R(-w / 2, -h / 2, 5, h, 'sym', 1.5) + R(w / 2 - 5, -h / 2, 5, h, 'sym', 1.5) + R(-w / 2 + 5, -1.5, w - 10, 3, 'symF')
+        + Pt([-1, 1].map(s => M(s * (w / 2 - 2.5), -h / 2 + 4) + `V${f(h / 2 - 4)}`).join(''), 'symT');
+    }
+    return R(-w / 2, -h / 2, w, h, 'symE', .5);
+  },
+  custom(w, h, it) {   // your own object: its shape in its colour; dashed when it's off the floor
+    const col = it && hexOk(it.color) ? it.color : OBJ_COLORS[0][0], up = it && objE(it) > 0, cls = up ? 'symE' : 'symU', st = `fill:${col}`;
+    const sh = it && it.shape === 'cyl' ? `<ellipse class="${cls}" style="${st}" cx="0" cy="0" rx="${f(w / 2)}" ry="${f(h / 2)}"/>`
+      : `<rect class="${cls}" style="${st}" x="${f(-w / 2)}" y="${f(-h / 2)}" width="${f(w)}" height="${f(h)}"${it && it.shape === 'round' ? ` rx="${f(Math.min(w, h) * .18)}"` : ' rx="1"'}/>`;
+    return sh;
+  },
   /* people, seen from above, facing +y (where the feet point); the head shows their hair */
   standing(w, h, it) {
     const fx = w * .151, fw = w * .095, hy = -h * .146, r = Math.min(w * .17, h * .33);
@@ -704,13 +808,15 @@ function normalizeDoc(src) {
   const dh = defaultHeights(units), heights = {};
   for (const k of Object.keys(dh)) { const v = k === 'sillHeight' ? nonneg(d[k]) : pos(d[k]); heights[k] = v === null ? dh[k] : v; }
   const out = {app: 'floorplanner', version: 1, name: String(d.name || 'Untitled plan').slice(0, 120), units,
-    wallThickness: N(d.wallThickness, 15) > 0 ? N(d.wallThickness, 15) : 15, ...heights, showLengths: d.showLengths !== false, showAreas: d.showAreas !== false,
+    wallThickness: N(d.wallThickness, 15) > 0 ? N(d.wallThickness, 15) : 15, ...(hexOk(d.wallColor) ? {wallColor: d.wallColor.toLowerCase()} : {}), ...(patOk(d.wallPattern) && d.wallPattern !== 'plain' ? {wallPattern: d.wallPattern} : {}), ...heights, showLengths: d.showLengths !== false, showAreas: d.showAreas !== false,
     seq: 0, walls: [], openings: [], rooms: [], items: [], dims: [], texts: []};
   const ids = new Set(); let mx = 0, extra = 0;
   const take = (id, p) => { id = String(id ?? ''); if (id[0] !== p || ids.has(id) || id.length < 2) id = p + 'n' + (++extra); ids.add(id); const k = +id.slice(1); if (Number.isFinite(k)) mx = Math.max(mx, k); return id; };
   const wmap = new Map();
   for (const w of Array.isArray(d.walls) ? d.walls : []) {
     const nw = {id: take(w.id, 'w'), x1: N(w.x1), y1: N(w.y1), x2: N(w.x2), y2: N(w.y2), thickness: N(w.thickness, out.wallThickness) > 0 ? N(w.thickness, out.wallThickness) : out.wallThickness};
+    if (hexOk(w.color)) nw.color = w.color.toLowerCase();
+    if (patOk(w.pattern)) nw.pattern = w.pattern;
     wmap.set(String(w.id), nw.id); out.walls.push(nw);
   }
   for (const o of Array.isArray(d.openings) ? d.openings : []) {
@@ -726,6 +832,9 @@ function normalizeDoc(src) {
     const ni = {id: take(it.id, 'i'), type: it.type, x: N(it.x), y: N(it.y), w: Math.max(2, N(it.w, 60)), h: Math.max(2, N(it.h, 60)), rot: N(it.rot), flip: !!it.flip, label: String(it.label ?? '').slice(0, 60)};
     if (it.type === 'stairs') ni.steps = clamp(Math.round(N(it.steps, ni.h / 25)), 2, 60);
     if (LIB[it.type].mount) ni.mount = it.mount === 'stand' ? 'stand' : 'wall';
+    if (it.type === 'custom') Object.assign(ni, customFields(it));
+    if (!LIB[it.type].person && it.type in OBJ_H) { const v = pos(it.height); if (v !== null) ni.height = Math.min(v, OBJ_LIMITS.height.max); else if (it.type === 'custom') ni.height = 60; }
+    if (it.type in OBJ_E) { const v = nonneg(it.elev); if (v !== null) ni.elev = Math.min(v, OBJ_LIMITS.elev.max); }
     if (LIB[it.type].person) {
       ni.style = personStyle(it.style); const ht = N(it.height, 0);
       ni.height = ht >= PERSON_LIMITS.min && ht <= PERSON_LIMITS.max ? ht : personDefaultHeight(ni.style, units); fitPerson(ni);
@@ -739,7 +848,7 @@ function normalizeDoc(src) {
 }
 
 /* ================= state ================= */
-const LS = {index: 'floorplanner.index.v1', doc: id => 'floorplanner.doc.v1.' + id, auto: 'floorplanner.autosave.v1', prefs: 'floorplanner.prefs.v1'};
+const LS = {index: 'floorplanner.index.v1', doc: id => 'floorplanner.doc.v1.' + id, auto: 'floorplanner.autosave.v1', prefs: 'floorplanner.prefs.v1', custom: 'floorplanner.custom.v1'};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 const prefs = Object.assign({units: 'm', grid: true, snap: true, autoRoom: true, roomWalls: true, personStyle: 'male'}, JSON.parse(lsGet(LS.prefs) || '{}'));
@@ -751,6 +860,7 @@ const view = {s: .5, tx: 0, ty: 0};
 const sel = new Set();
 const hist = {u: [], r: []};
 let tool = 'select', placeType = null, ghostState = {rot: 0, flip: false, hinge: false}, hoverLen = null;
+let customDefs = loadCustomDefs(), placeCustom = null;   // your own objects, and the one being placed
 let draft = null, drag = null, hoverId = null, hoverHandle = null, inline = null, typein = null, pinch = null;
 let altDown = false, shiftDown = false, spaceDown = false;
 const cur = {sp: P(0, 0), wp: P(0, 0), snap: null, inside: false, ghost: null};
@@ -846,6 +956,10 @@ function svgCSS(ui = 1) {
   const k = v => f(v * ui);
   return `
 .wall{fill:#262a30}.wall.hov{fill:#465060}.wall.sel{fill:${ACC}}
+.wallo{fill:none;stroke:#262a30;stroke-width:${k(2.2)};vector-effect:non-scaling-stroke;stroke-linejoin:round}.wallp{stroke:none}
+.symE{fill:#fff;stroke:#2e333a;stroke-width:${k(1.1)};stroke-dasharray:${k(5)} ${k(3)};vector-effect:non-scaling-stroke}
+.symU{stroke:#2e333a;stroke-width:${k(1.15)};vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.it.sel .symE,.it.sel .symU{stroke:${ACC}}.it.hov .symE,.it.hov .symU{stroke:#5d6875}
 .room.sel{stroke:${ACC};stroke-width:${k(2)};stroke-dasharray:${k(7)} ${k(5)};vector-effect:non-scaling-stroke}
 .room.hov{stroke:#9aa6b2;stroke-width:${k(1.2)};stroke-dasharray:${k(5)} ${k(4)};vector-effect:non-scaling-stroke}
 .sym,.symB,.symC{stroke:#2e333a;stroke-width:${k(1.15)};vector-effect:non-scaling-stroke;stroke-linejoin:round}
@@ -905,13 +1019,31 @@ const showItem = (it, o) => { const c = LIB[it.type] ? LIB[it.type].cat : 3; ret
 function itemsSVG(d, o) { return d.items.filter(it => showItem(it, o)).map(it => itemSVG(it, o.sel.has(it.id) ? ' sel' : (o.hover === it.id ? ' hov' : ''))).join(''); }
 function wallsSVG(d, o, jm) {
   let all = '', top = '';
+  const groups = new Map();   // walls with a finish, grouped by colour and pattern
   for (const w of d.walls) {
     const polys = wallPolys(w, d, jm); if (!polys.length) continue;
     const dd = polys.map(pp => 'M' + pp.map(q => f(q.x) + ' ' + f(q.y)).join('L') + 'Z').join('');
-    all += dd;
+    const fin = wallFinish(w, d);
+    if (fin.set) { const k = fin.color + ' ' + fin.pattern; groups.set(k, (groups.get(k) || '') + dd); } else all += dd;
     if (o.sel.has(w.id)) top += `<path class="wall sel" d="${dd}"/>`; else if (o.hover === w.id) top += `<path class="wall hov" d="${dd}"/>`;
   }
-  return (all ? `<path class="wall" d="${all}"/>` : '') + top;
+  let fin = '', outline = '', defs = new Set();
+  for (const [k, dd] of groups) {
+    const [col, pat] = k.split(' '), tone = isDarkHex(col) ? 'l' : 'd';
+    outline += dd; fin += `<path class="wallc" style="fill:${col}" d="${dd}"/>`;
+    if (pat !== 'plain') { defs.add(pat + '-' + tone); fin += `<path class="wallp" fill="url(#wp-${pat}-${tone})" d="${dd}"/>`; }
+  }
+  // outline under the fills: its outer half shows, the seams where walls meet are covered
+  return (defs.size ? `<defs>${[...defs].map(wallPatternDef).join('')}</defs>` : '') + (outline ? `<path class="wallo" d="${outline}"/>` : '') + fin
+    + (all ? `<path class="wall" d="${all}"/>` : '') + top;
+}
+/* plan patterns, in drawing units (cm), drawn the way walls are hatched on plans: dark lines on light walls, light on dark */
+function wallPatternDef(key) {
+  const [p, tone] = key.split('-'), st = tone === 'l' ? 'rgba(255,255,255,.5)' : 'rgba(28,32,38,.42)';
+  const T = {brick: [5, 5, 'M0 5L5 0M-1 1L1 -1M4 6L6 4'], block: [8, 8, 'M0 8L8 0M-1 1L1 -1M7 9L9 7M0 0L8 8M-1 7L1 9M7 -1L9 1'], wood: [6, 6, 'M0 0L6 6M-1 5L1 7M5 -1L7 1'],
+    shiplap: [6, 5, 'M0 2.5H6'], tiles: [6, 6, 'M0 0H6M0 0V6'], stripes: [5, 6, 'M2.5 0V6']}[p];
+  if (!T) return '';
+  return `<pattern id="wp-${key}" patternUnits="userSpaceOnUse" width="${T[0]}" height="${T[1]}"><path d="${T[2]}" fill="none" stroke="${st}" stroke-width=".7"/></pattern>`;
 }
 function openingSVG(o, w, cls = '') {
   const a = wA(w), u = wU(w), c = add(a, mul(u, o.offset)), ang = Math.atan2(u.y, u.x) / D2R;
@@ -967,7 +1099,7 @@ function labelsSVG(d, o, jm) {
       s += `<text class="ra" x="${f(p.x)}" y="${f(p.y + K(13))}" text-anchor="middle" font-size="${f(K(11.5))}" stroke-width="${f(K(3.2))}">${esc(fmtArea(area, o.units))}</text>`;
     } else s += `<text class="rn${cls}" x="${f(p.x)}" y="${f(p.y + K(5))}" text-anchor="middle" font-size="${f(K(13.5))}" stroke-width="${f(K(3.5))}">${esc(r.name)}</text>`;
   }
-  for (const it of d.items) if (it.label && showItem(it, o)) s += `<text class="il" x="${f(it.x)}" y="${f(it.y + px(4))}" text-anchor="middle" font-size="${f(px(11))}" stroke-width="${f(px(3))}">${esc(it.label)}</text>`;
+  for (const it of d.items) { const lab = it.label || (it.type === 'custom' ? it.name : ''); if (lab && showItem(it, o)) s += `<text class="il" x="${f(it.x)}" y="${f(it.y + px(4))}" text-anchor="middle" font-size="${f(px(11))}" stroke-width="${f(px(3))}">${esc(lab)}</text>`; }
   for (const t of d.texts) {
     const cls = o.sel.has(t.id) ? ' sel' : (o.hover === t.id ? ' hov' : '');
     s += `<text class="tx${cls}" x="${f(t.x)}" y="${f(t.y + px(t.size * .35))}" text-anchor="middle" font-size="${f(px(t.size))}" stroke-width="${f(px(3.2))}">${esc(t.text)}</text>`;
@@ -1515,7 +1647,7 @@ function ghostFor(wp) {
   const [w, h] = defSize(placeType);
   let c = gridSnap(wp), rot = ghostState.rot, guides = [];
   if (fitOn()) {
-    const hug = lib.wall ? hugWall(wp, w, h, ghostState.rot) : null;
+    const hug = (lib.user ? placeCustom && placeCustom.wall : lib.wall) ? hugWall(wp, w, h, ghostState.rot) : null;
     if (hug) rot = hug.rot;
     const fit = fitItem(hug ? hug.c : wp, hug ? hug.grid : c, w, h, rot, null); c = fit.c; guides = fit.guides;
   }
@@ -1527,7 +1659,12 @@ function ghostSVG(g) {
     if (g.ok) { const w = byId(g.wallId); return w ? openingSVG({type: placeType, offset: g.offset, width: g.width, hinge: g.hinge, swing: g.swing}, w, ' ghost') : ''; }
     return `<g class="op ghost bad" transform="translate(${f(g.x)} ${f(g.y)})">${openingBody(placeType, g.width, doc.wallThickness)}</g>`;
   }
-  return itemSVG({type: placeType, x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot, flip: g.flip, steps: Math.round(g.h / 25), style: personStyle(prefs.personStyle), mount: mountOf(placeType)}, ' ghost');
+  return itemSVG(Object.assign({type: placeType, x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot, flip: g.flip, steps: Math.round(g.h / 25), style: personStyle(prefs.personStyle), mount: mountOf(placeType)}, placeExtras()), ' ghost');
+}
+/* what a newly placed object of your own carries over from the menu */
+function placeExtras() {
+  if (placeType !== 'custom' || !placeCustom) return {};
+  const d = placeCustom; return {cid: d.id, name: d.name, shape: d.shape, color: d.color, height: d.h, elev: d.elev};
 }
 
 /* ================= pointer handling ================= */
@@ -1877,6 +2014,7 @@ function placeAt(e, wp) {
       if (placeType === 'stairs') it.steps = Math.max(2, Math.round(g.h / 25));
       if (isPerson(placeType)) { it.style = personStyle(prefs.personStyle); it.height = personDefaultHeight(it.style); fitPerson(it); }
       if (LIB[placeType].mount) it.mount = mountOf(placeType);
+      Object.assign(it, placeExtras());
       doc.items.push(it); id = it.id;
     }
   });
@@ -2061,14 +2199,26 @@ function buildToolbar() {
   CAT_ORDER.forEach(ci => { const cn = CATS[ci];
     html += ci === 4 ? `<div class="sech ppl"><span>${cn}</span><span class="seg sm" role="radiogroup" aria-label="Style">${STYLES.map(([v, n]) => `<button type="button" role="radio" data-style="${v}" aria-checked="${st === v}">${n}</button>`).join('')}</span></div><div class="lib">`
       : `<div class="sech">${cn}</div><div class="lib">`;
-    for (const [key, L0] of Object.entries(LIB)) if (L0.cat === ci) html += `<button class="libb" data-place="${key}" aria-pressed="false" title="${L0.person ? `${L0.n} (${st})` : L0.mount ? `${L0.n} (${mountOf(key) === 'stand' ? 'on a stand' : 'on the wall'})` : L0.n}">${libThumb(key)}<span>${L0.n}</span></button>`;
+    for (const [key, L0] of Object.entries(LIB)) if (L0.cat === ci && !L0.user) html += `<button class="libb" data-place="${key}" aria-pressed="false" title="${L0.person ? `${L0.n} (${st})` : L0.mount ? `${L0.full || L0.n} (${mountOf(key) === 'stand' ? (key === 'pegboard' ? 'standing on the floor' : 'on a stand') : 'on the wall'})` : (L0.full || L0.n)}">${libThumb(key)}<span>${L0.n}</span></button>`;
+    if (ci === 6) {
+      for (const d of customDefs) html += `<button class="libb" data-place="custom" data-cid="${esc(d.id)}" aria-pressed="false" title="${esc(d.name)}">${customThumb(d)}<span>${esc(d.name)}</span></button>`;
+      html += `<button class="libb newobj" id="newObj" title="Make your own object: name, size, height and colour">${NEW_THUMB}<span>New object</span></button>`;
+    }
     html += '</div>';
   });
   $('#library').innerHTML = html;
   document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => setPersonStyle(b.dataset.style)));
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => { if (v3d) close3D(); setTool(b.dataset.tool); }));
-  document.querySelectorAll('[data-place]').forEach(b => b.addEventListener('click', () => { if (v3d) close3D(); if (tool === 'place' && placeType === b.dataset.place) setTool('select'); else setTool('place', b.dataset.place); }));
+  document.querySelectorAll('[data-place]').forEach(b => b.addEventListener('click', () => {
+    if (v3d) close3D();
+    if (libPressed(b)) { setTool('select'); return; }
+    if (b.dataset.cid) { const d = customDefs.find(q => q.id === b.dataset.cid); if (!d) return; placeCustom = d; }
+    setTool('place', b.dataset.place);
+  }));
+  $('#newObj')?.addEventListener('click', async () => { if (v3d) close3D(); const d = await customDialog(); if (d) { placeCustom = d; setTool('place', 'custom'); } });
 }
+/* a library tile is lit while its object is being placed (for your own objects: that very one) */
+const libPressed = b => tool === 'place' && b.dataset.place === placeType && (!b.dataset.cid || (!!placeCustom && placeCustom.id === b.dataset.cid));
 function setPersonStyle(v) {   // Male / Female for the next person placed; keeps the current tool and the palette's scroll position
   prefs.personStyle = personStyle(v); savePrefs(); refreshLibrary();
 }
@@ -2078,7 +2228,7 @@ function setMount(t, v) {   // on the wall or on a stand, for the next TV or whi
 function refreshLibrary() {
   const scroll = $('#left').scrollTop; buildToolbar(); $('#left').scrollTop = scroll;
   document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
-  document.querySelectorAll('.libb').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.place === placeType)));
+  document.querySelectorAll('.libb').forEach(b => b.setAttribute('aria-pressed', String(libPressed(b))));
   updateGhost(); optsSig = ''; updateHint(); requestRender();
 }
 /* palette pictures of a TV and a whiteboard, seen from the front (from above they're just a line) */
@@ -2086,12 +2236,37 @@ function mountThumb(key, m) {
   let b;
   if (key === 'tv') b = m === 'stand' ? R(-56, -66, 112, 64, 'symF', 3) + R(-4, -3, 8, 9, 'symF', 1) + R(-74, 6, 148, 34, 'sym', 3) + Pt(M(-74, 23) + 'H74', 'symT')
     : Pt('M-82 -58V48M82 -58V48', 'symT') + R(-64, -40, 128, 72, 'symF', 3);
+  else if (key === 'pegboard') {
+    const dots = (x0, y0, nx, ny, gap) => { let d = ''; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) d += C(x0 + i * gap, y0 + j * gap, 1.6, 'symF'); return d; };
+    b = m === 'stand' ? Pt('M-66 -62V58M66 -62V58', 'symL') + R(-78, 56, 24, 5, 'symB', 2) + R(54, 56, 24, 5, 'symB', 2) + R(-62, -60, 124, 92, 'symB', 2) + dots(-52, -50, 11, 8, 10.4)
+      : Pt('M-90 -60V52M90 -60V52', 'symT') + R(-70, -44, 140, 82, 'symB', 2) + dots(-60, -34, 12, 7, 10.9);
+  }
   else b = m === 'stand' ? Pt('M-72 26V60M72 26V60', 'symL') + R(-82, 58, 22, 5, 'symB', 2) + R(60, 58, 22, 5, 'symB', 2) + R(-76, -64, 152, 92, 'sym', 3) + Pt(M(-46, 33) + 'H46', 'symL')
     : Pt('M-90 -60V52M90 -60V52', 'symT') + R(-76, -46, 152, 86, 'sym', 3) + Pt(M(-46, 45) + 'H46', 'symL');
   return `<svg viewBox="-92 -70 184 136" preserveAspectRatio="xMidYMid meet"><g class="it">${b}</g></svg>`;
 }
+function customThumb(d) {
+  const w = 80, h = 60, k = Math.min(w / d.w, h / d.d), ww = Math.max(14, d.w * k), hh = Math.max(14, d.d * k);
+  return `<svg viewBox="-46 -34 92 68" preserveAspectRatio="xMidYMid meet"><g class="it">${SYM.custom(ww, hh, {color: d.color, shape: d.shape, elev: d.elev})}</g></svg>`;
+}
+const NEW_THUMB = '<svg viewBox="-46 -34 92 68" preserveAspectRatio="xMidYMid meet"><rect x="-30" y="-24" width="60" height="48" rx="7" fill="none" stroke="#8c929b" stroke-width="1.6" stroke-dasharray="5 4"/><path d="M0 -11V11M-11 0H11" stroke="#2e333a" stroke-width="2.2" stroke-linecap="round"/></svg>';
+/* library pictures from the front, for things best known by their face: the two 3D printers and wall shelves */
+function frontThumb(key) {
+  let b = '';
+  if (key === 'h2c') b = R(-40, -54, 80, 102, 'sym', 5) + R(-34, -40, 68, 76, 'symB', 2) + R(-34, -40, 68, 76, 'symT', 2) + R(8, -50, 20, 7, 'symF', 1.5)
+    + R(-18, 14, 36, 3, 'symH', 1) + R(-6, -30, 12, 10, 'symF', 2) + Pt(M(0, -20) + 'V-15', 'symL') + R(-42, 46, 84, 6, 'symF', 2);
+  else if (key === 'm5') b = R(-50, 26, 100, 22, 'symF', 4) + R(-43, -52, 8, 80, 'sym', 1.5) + R(35, -52, 8, 80, 'sym', 1.5) + R(-45, -58, 90, 8, 'sym', 2)
+    + R(-35, -18, 70, 6, 'symF', 1.5) + R(2, -24, 14, 18, 'symH', 2) + R(-26, 18, 52, 5, 'symB', 1) + R(22, 32, 20, 10, 'symB', 1.5);
+  else if (key === 'shelves') {
+    for (const y of [-42, -6, 30]) b += R(-58, y, 116, 6, 'symB', 1.5) + R(-38, y + 6, 4, 12, 'symF') + R(34, y + 6, 4, 12, 'symF');
+    [[-50, -60, 8, 18], [-41, -58, 6, 16], [-33, -62, 9, 20], [-10, -24, 7, 18], [-2, -21, 6, 15], [6, -26, 8, 20], [-46, 12, 7, 18], [-38, 14, 6, 16], [24, 10, 9, 20]].forEach(([x, y, w, h]) => { b += R(x, y, w, h, 'sym', 1); });
+    b += Pt(M(30, -58) + 'L48 -58L45 -46L33 -46Z', 'sym') + C(39, -64, 9, 'symB');
+  }
+  return `<svg viewBox="-62 -70 124 128" preserveAspectRatio="xMidYMid meet"><g class="it">${b}</g></svg>`;
+}
 function libThumb(key) {
   const Lb = LIB[key];
+  if (key === 'h2c' || key === 'm5' || key === 'shelves') return frontThumb(key);
   if (Lb.person) return personThumb(key, personStyle(prefs.personStyle));
   if (Lb.mount) return mountThumb(key, mountOf(key));
   if (Lb.op) {
@@ -2109,7 +2284,7 @@ function setTool(t, pt = null) {
   if (t === 'place') ghostState = {rot: 0, flip: false, hinge: false, flipSwing: false};
   if (t !== 'select') { hoverId = null; hoverHandle = null; }
   document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
-  document.querySelectorAll('.libb').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.place === placeType)));
+  document.querySelectorAll('.libb').forEach(b => b.setAttribute('aria-pressed', String(libPressed(b))));
   cur.snap = snapFor(cur.wp); updateGhost();
   optsSig = ''; updateHint(); setCursor(); requestRender();
   document.body.classList.remove('showLeft');
@@ -2128,7 +2303,8 @@ function renderToolOpts() {
   if (tool === 'room' && draft?.type === 'poly') el.prepend(h('button', {class: 'go', onclick: finishPoly}, 'Close shape'), h('button', {onclick: () => { draft = null; updateHint(); requestRender(); }}, 'Cancel'));
   if (tool === 'dim' && draft) el.prepend(h('button', {onclick: () => { draft = null; updateHint(); requestRender(); }}, 'Cancel'));
   else if (tool === 'place' && placeType) {
-    el.append(h('span', {class: 'tname'}, LIB[placeType].n));
+    el.append(h('span', {class: 'tname'}, placeType === 'custom' && placeCustom ? placeCustom.name : LIB[placeType].n));
+    if (placeType === 'custom' && placeCustom) el.append(h('button', {onclick: () => editCustomDef(placeCustom.id), title: 'Change or remove this object in your menu'}, 'Edit…'));
     if (isPerson(placeType)) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Style'}, ...STYLES.map(([v, n]) =>
       h('button', {type: 'button', role: 'radio', 'aria-checked': String(personStyle(prefs.personStyle) === v), onclick: () => setPersonStyle(v)}, n))));
     if (LIB[placeType].mount) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Mounting'}, ...MOUNTS.map(([v, n]) =>
@@ -2250,7 +2426,33 @@ function panelDoc(p) {
     row('Windows', lenInput(doc.windowHeight, v => change(() => doc.windowHeight = v), L.window)),
     row('Window sill', lenInput(doc.sillHeight, v => change(() => doc.sillHeight = v), L.sill)),
     h('p', {class: 'muted', style: 'margin:6px 0 0;font-size:12px'}, 'Used by every room, door and window that doesn’t have its own height. Select one to set its own.'));
-  p.append(s1, sH, s2, s3); if (rooms) p.append(rooms); p.append(tips);
+  const dset = !!(doc.wallColor || doc.wallPattern);
+  const sW = h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'Walls'),
+    ...finishPicker({color: doc.wallColor || null, pattern: doc.wallPattern || 'plain'}, {color: doc.wallColor || WALL_DEFAULT}, c => change(() => doc.wallColor = c), v => change(() => { if (v === 'plain') delete doc.wallPattern; else doc.wallPattern = v; })),
+    h('div', {class: 'pnote'}, dset ? h('button', {class: 'plink', onclick: () => change(() => { delete doc.wallColor; delete doc.wallPattern; })}, 'Back to plain walls') : 'For every wall without its own finish. Select walls to give them their own.'));
+  p.append(s1, sH, sW, s2, s3); if (rooms) p.append(rooms); p.append(tips);
+}
+/* colour swatches with a custom colour at the end */
+function colorInput(val, onSet) {
+  const i = h('input', {type: 'color', class: 'swc', title: 'Any colour', 'aria-label': 'Any colour'}); i.value = hexOk(val) ? val : '#ffffff';
+  i.addEventListener('change', () => onSet(i.value.toLowerCase())); return i;
+}
+function patSwatch(pat, col) {   // a small square showing a pattern in a colour
+  const k = isDarkHex(col) ? 'rgba(255,255,255,.55)' : 'rgba(28,32,38,.45)';
+  const d = {plain: '', brick: 'M0 6H24M0 12H24M0 18H24M6 0V6M18 0V6M12 6V12M0 6V12M6 12V18M18 12V18M12 18V24M0 18V24', block: 'M0 8H24M0 16H24M12 0V8M0 8V16M24 8V16M12 16V24',
+    wood: 'M6 0V24M12 0V24M18 0V24', shiplap: 'M0 6H24M0 12H24M0 18H24', tiles: 'M8 0V24M16 0V24M0 8H24M0 16H24', stripes: ''}[pat];
+  const bands = pat === 'stripes' ? '<rect x="4" width="4" height="24" fill="rgba(0,0,0,.12)"/><rect x="12" width="4" height="24" fill="rgba(0,0,0,.12)"/><rect x="20" width="4" height="24" fill="rgba(0,0,0,.12)"/>' : '';
+  return `<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="${col}"/>${bands}${d ? `<path d="${d}" stroke="${k}" stroke-width="1.2" fill="none"/>` : ''}</svg>`;
+}
+/* the finish controls: colour and pattern. cur: what's chosen here (may be empty); eff: what the wall shows now */
+function finishPicker(cur, eff, onColor, onPattern) {
+  const sw = h('div', {class: 'swatches'}, ...WALL_COLORS.map(([c, n]) => { const b = h('button', {class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(cur.color === c), style: `background:${c}`}); b.addEventListener('click', () => onColor(c)); return b; }),
+    colorInput(cur.color || eff.color, onColor));
+  const pats = h('div', {class: 'pats', role: 'radiogroup', 'aria-label': 'Pattern'}, ...WALL_PATTERNS.map(([v, n]) => {
+    const b = h('button', {type: 'button', class: 'pat', role: 'radio', title: n, 'aria-label': n, 'aria-checked': String(cur.pattern === v)}); b.innerHTML = patSwatch(v, eff.color) + `<span>${n}</span>`;
+    b.addEventListener('click', () => onPattern(v)); return b;
+  }));
+  return [h('div', {class: 'pblock'}, h('span', {}, 'Colour'), sw), h('div', {class: 'pblock'}, h('span', {}, 'Pattern'), pats)];
 }
 function panelWall(p, w) {
   const Lw = wLen(w), deg = ((-Math.atan2(w.y2 - w.y1, w.x2 - w.x1) / D2R) % 360 + 360) % 360;
@@ -2259,6 +2461,10 @@ function panelWall(p, w) {
     row('Thickness', lenInput(w.thickness, v => change(() => w.thickness = v), {min: 1})),
     row('Angle', numInput(deg, v => change(() => { const nb = add(wA(w), mul(P(Math.cos(-v * D2R), Math.sin(-v * D2R)), Lw)); setRefs(refsAt(wB(w)), nb); }))),
     h('div', {class: 'btnrow'}, pbtn('Split in two', () => splitWall(w)), pbtn('Delete', deleteSel, 'danger'))));
+  const own = !!(w.color || w.pattern);
+  p.append(h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'Finish'),
+    ...finishPicker({color: w.color || null, pattern: w.pattern || null}, wallFinish(w), c => change(() => w.color = c), v => change(() => w.pattern = v)),
+    h('div', {class: 'pnote'}, own ? h('button', {class: 'plink', onclick: () => change(() => { delete w.color; delete w.pattern; })}, 'Use the drawing’s wall finish') : 'Same as the drawing’s wall finish. Pick a colour or pattern to give this wall its own.')));
   p.append(h('div', {class: 'psec tips'}, h('p', {}, 'Changing the length moves the wall’s right-hand end (the lower end of an upright wall). Walls joined there follow, and a rectangular room stays rectangular. You can also click the length on the plan.')));
 }
 function panelOpening(p, o) {
@@ -2302,13 +2508,46 @@ function setItemMount(it, v) {
   if (Math.abs(it.w - ow) < .5) it.w = nw;
   const d = (nh - it.h) / 2, r = (it.rot || 0) * D2R; it.x += -Math.sin(r) * d; it.y += Math.cos(r) * d; it.h = nh; it.mount = v;
 }
+/* height rows for an object: its height and, for things on a wall, how far off the floor; each with a way back to typical */
+function heightRows(it) {
+  const out = [], own = it.type === 'custom';
+  if (hasHeight(it)) {
+    const lbl = it.type === 'whiteboard' || (it.type === 'pegboard' && it.mount !== 'stand') ? 'Board height' : it.type === 'tv' ? 'Stand height' : 'Height';
+    out.push(row(lbl, lenInput(objH(it), v => change(() => it.height = v), OBJ_LIMITS.height)),
+      h('div', {class: 'pnote'}, it.height > 0 && !own ? h('button', {class: 'plink', onclick: () => change(() => it.height = null)}, `Use the typical height (${fmtLen(defHeight(it))})`) : (H_NOTE[it.type] || (own ? 'How tall it is' : 'A typical height'))));
+  }
+  if (hasElev(it)) out.push(row('Off the floor', lenInput(objE(it), v => change(() => it.elev = v), OBJ_LIMITS.elev)),
+    h('div', {class: 'pnote'}, Number.isFinite(it.elev) && !own ? h('button', {class: 'plink', onclick: () => change(() => it.elev = null)}, `Use the typical height (${fmtLen(defElev(it))})`) : (E_NOTE[it.type] || '')));
+  return out;
+}
+function panelCustom(p, it) {
+  const def = customDefs.find(d => d.id === it.cid);
+  const sw = h('div', {class: 'swatches'}, ...OBJ_COLORS.map(([c, n]) => { const b = h('button', {class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(it.color === c), style: `background:${c}`}); b.addEventListener('click', () => change(() => it.color = c)); return b; }),
+    colorInput(it.color, c => change(() => it.color = c)));
+  const shape = h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Shape'}, ...CSHAPES.map(([v, n]) => h('button', {type: 'button', role: 'radio', 'aria-checked': String(it.shape === v), onclick: () => { if (it.shape !== v) change(() => it.shape = v); }}, n)));
+  const same = def && def.name === it.name && def.shape === it.shape && def.color === it.color && Math.abs(def.w - it.w) < .05 && Math.abs(def.d - it.h) < .05 && Math.abs(def.h - objH(it)) < .05 && Math.abs(def.elev - objE(it)) < .05;
+  const sec = h('div', {class: 'psec'}, h('div', {class: 'ph'}, it.name || 'Custom object'),
+    row('Name', textInput(it.name || '', v => { it.name = v.trim().slice(0, 60) || 'Custom object'; })),
+    h('div', {class: 'pblock'}, h('span', {}, 'Shape'), shape),
+    h('div', {class: 'pblock'}, h('span', {}, 'Colour'), sw),
+    row('Width', lenInput(it.w, v => change(() => it.w = v), {min: 2})),
+    row('Depth', lenInput(it.h, v => change(() => it.h = v), {min: 2})),
+    ...heightRows(it),
+    row('Rotation', numInput(it.rot || 0, v => change(() => it.rot = ((v % 360) + 360) % 360))),
+    h('div', {class: 'btnrow'}, pbtn('Rotate 90°', () => rotateSel(90), '', 'E'), pbtn('Mirror', () => flipSel(false), '', 'F'), pbtn('Duplicate', duplicateSel, '', 'Ctrl+D'), pbtn('Delete', deleteSel, 'danger')));
+  const menu = h('div', {class: 'psec tips'}, h('p', {}, def ? (same ? 'This matches the object in your Custom objects menu.' : 'This one differs from the object in your Custom objects menu.') : 'This object isn’t in your Custom objects menu.'),
+    h('div', {class: 'btnrow'}, def ? (same ? null : pbtn('Update the menu object', () => saveItemAsDef(it, def))) : pbtn('Add to my objects', () => saveItemAsDef(it, null)), def ? pbtn('Edit in menu…', () => editCustomDef(def.id)) : null));
+  p.append(sec, menu);
+}
 function panelItem(p, it) {
   if (isPerson(it.type)) return panelPerson(p, it);
+  if (it.type === 'custom') return panelCustom(p, it);
   const isSt = it.type === 'stairs';
-  const sec = h('div', {class: 'psec'}, h('div', {class: 'ph'}, LIB[it.type]?.n || 'Object'),
+  const sec = h('div', {class: 'psec'}, h('div', {class: 'ph'}, LIB[it.type]?.full || LIB[it.type]?.n || 'Object'),
     row('Label', textInput(it.label || '', v => { it.label = v.slice(0, 60); }, {placeholder: 'Optional'})),
     row('Width', lenInput(it.w, v => change(() => it.w = v), {min: 2})),
     row(isSt ? 'Length' : 'Depth', lenInput(it.h, v => change(() => { it.h = v; if (isSt) it.steps = Math.max(2, Math.round(v / 25)); }), {min: 2})),
+    ...heightRows(it),
     row('Rotation', numInput(it.rot || 0, v => change(() => it.rot = ((v % 360) + 360) % 360))));
   if (LIB[it.type]?.mount) sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Mounting'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Mounting'}, ...MOUNTS.map(([v, n]) =>
     h('button', {type: 'button', role: 'radio', 'aria-checked': String((it.mount || 'wall') === v), onclick: () => { if ((it.mount || 'wall') !== v) change(() => setItemMount(it, v)); }}, n)))), sec.children[2]);
@@ -2350,6 +2589,12 @@ function panelMulti(p, ids) {
   const multiLen = (vals, onSet, lim) => { const i = lenInput(vals[0], onSet, lim); if (vals.some(v => Math.abs(v - vals[0]) > .01)) { i.value = ''; i.placeholder = 'Mixed'; } return i; };
   const fields = h('div', {style: 'margin-top:8px'});
   if (walls.length) fields.append(row('Wall thickness', multiLen(walls.map(w => w.thickness), v => change(() => walls.forEach(w => w.thickness = v)), {min: 1})));
+  if (walls.length) {   // one finish for all the selected walls
+    const c0 = walls[0].color || null, p0 = walls[0].pattern || null, same = walls.every(w => (w.color || null) === c0 && (w.pattern || null) === p0);
+    fields.append(h('div', {class: 'psh', style: 'margin-top:12px'}, walls.length > 1 ? 'Finish for these walls' : 'Wall finish'),
+      ...finishPicker(same ? {color: c0, pattern: p0} : {color: null, pattern: null}, wallFinish(walls[0]), c => change(() => walls.forEach(w => w.color = c)), v => change(() => walls.forEach(w => w.pattern = v))),
+      walls.some(w => w.color || w.pattern) ? h('div', {class: 'pnote'}, h('button', {class: 'plink', onclick: () => change(() => walls.forEach(w => { delete w.color; delete w.pattern; }))}, 'Use the drawing’s wall finish')) : null);
+  }
   if (rooms.length) fields.append(row('Ceiling height', multiLen(rooms.map(roomCeiling), v => change(() => rooms.forEach(r => r.ceiling = v)), HEIGHT_LIMITS.ceiling)));
   if (doors.length) fields.append(row('Door height', multiLen(doors.map(opHeight), v => change(() => doors.forEach(o => o.height = v)), HEIGHT_LIMITS.door)));
   if (wins.length) fields.append(row('Window height', multiLen(wins.map(opHeight), v => change(() => wins.forEach(o => o.height = v)), HEIGHT_LIMITS.window)),
@@ -2676,6 +2921,59 @@ function promptDlg(title, value, ok, note, select = true) {
 function confirmDlg(title, msg, ok, danger = false) {
   return showModal({title, body: h('p', {}, msg), buttons: [{label: 'Cancel', value: false}, {label: ok, primary: !danger, danger, value: true}]});
 }
+/* ================= your own objects ================= */
+const newCid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function customDialog(def) {   // make an object for the Custom objects menu, or change one; resolves to the saved one, or null
+  const editing = !!def, imp = isImp(doc.units), dflt = imp ? 24 * IN : 60;
+  const d = Object.assign({id: null, name: '', shape: 'box', color: OBJ_COLORS[0][0], wall: false, w: dflt, d: dflt, h: dflt, elev: 0}, def || {});
+  const name = h('input', {type: 'text', maxlength: 60, placeholder: 'For example: Plant stand'}); name.value = d.name;
+  const pressOne = (box, attr, b) => { box.querySelectorAll('button').forEach(x => x.setAttribute(attr, String(x === b))); };
+  const shape = h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Shape'});
+  CSHAPES.forEach(([v, n]) => { const b = h('button', {type: 'button', role: 'radio', 'aria-checked': String(d.shape === v)}, n); b.addEventListener('click', () => { d.shape = v; pressOne(shape, 'aria-checked', b); }); shape.append(b); });
+  const sw = h('div', {class: 'swatches'});
+  OBJ_COLORS.forEach(([c, n]) => { const b = h('button', {type: 'button', class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(d.color === c), style: `background:${c}`}); b.addEventListener('click', () => { d.color = c; pressOne(sw, 'aria-pressed', b); }); sw.append(b); });
+  sw.append(colorInput(d.color, c => { d.color = c; pressOne(sw, 'aria-pressed', null); }));
+  const wall = h('input', {type: 'checkbox'}); wall.checked = !!d.wall;
+  const body = h('div', {class: 'objdlg'},
+    row('Name', name), h('div', {class: 'prow'}, h('span', {}, 'Shape'), shape), h('div', {class: 'pblock'}, h('span', {}, 'Colour'), sw),
+    row('Width', lenInput(d.w, v => d.w = v, {min: 2, max: 5000})), row('Depth', lenInput(d.d, v => d.d = v, {min: 2, max: 5000})),
+    row('Height', lenInput(d.h, v => d.h = v, OBJ_LIMITS.height)), row('Off the floor', lenInput(d.elev, v => d.elev = v, OBJ_LIMITS.elev)),
+    h('label', {class: 'chk', style: 'margin-top:8px'}, wall, 'Goes against a wall (lines up with the wall when you place it)'),
+    h('p', {class: 'muted', style: 'margin:10px 0 0;font-size:12px'}, editing ? 'Objects of this kind already in this drawing change too.' : 'It goes in Custom objects, and stays there for all your drawings in this browser. Drawings you save or export carry their own copy.'));
+  const buttons = [{label: 'Cancel', value: null}];
+  if (editing) buttons.push({label: 'Remove from menu', danger: true, value: 'remove'});
+  buttons.push({label: editing ? 'Save' : 'Create', primary: true, value: 'ok'});
+  setTimeout(() => name.focus(), 40);
+  return showModal({title: editing ? 'Edit object' : 'New object', body, focus: name, buttons}).then(v => {
+    if (v === 'remove') {
+      customDefs = customDefs.filter(q => q.id !== def.id); saveCustomDefs(customDefs);
+      if (placeType === 'custom' && placeCustom && placeCustom.id === def.id) setTool('select');
+      refreshLibrary(); renderPanel(); toast('Removed from your Custom objects. Objects already in drawings stay.'); return null;
+    }
+    if (v !== 'ok') return null;
+    d.name = name.value.trim().slice(0, 60) || 'My object'; d.wall = wall.checked;
+    if (editing) {
+      const old = customDefs.find(q => q.id === def.id) || def, same = (a, b) => Math.abs(a - b) < .05;
+      if (doc.items.some(it => it.type === 'custom' && it.cid === def.id)) change(() => doc.items.forEach(it => {
+        if (it.type !== 'custom' || it.cid !== def.id) return;
+        it.name = d.name; it.shape = d.shape; it.color = d.color;   // sizes follow only where they weren't changed by hand
+        if (same(it.w, old.w) && same(it.h, old.d)) { it.w = d.w; it.h = d.d; }
+        if (same(objH(it), old.h)) it.height = d.h;
+        if (same(objE(it), old.elev)) it.elev = d.elev;
+      }));
+      customDefs = customDefs.map(q => q.id === def.id ? Object.assign({}, d) : q);
+    } else { d.id = newCid(); customDefs.push(Object.assign({}, d)); }
+    saveCustomDefs(customDefs); const saved = customDefs.find(q => q.id === d.id);
+    if (placeCustom && placeCustom.id === d.id) placeCustom = saved;
+    refreshLibrary(); renderPanel(); return saved;
+  });
+}
+function editCustomDef(id) { const d = customDefs.find(q => q.id === id); if (d) customDialog(d); }
+function saveItemAsDef(it, def) {   // put a placed object (back) into the menu as it is now
+  const d = {id: def ? def.id : newCid(), name: it.name || 'My object', shape: it.shape, color: it.color, wall: def ? def.wall : false, w: it.w, d: it.h, h: objH(it), elev: objE(it)};
+  if (def) customDefs = customDefs.map(q => q.id === def.id ? d : q); else { customDefs.push(d); change(() => it.cid = d.id); }
+  saveCustomDefs(customDefs); refreshLibrary(); renderPanel(); toast(def ? 'Updated in your Custom objects.' : 'Added to your Custom objects.');
+}
 function showHelp() {
   const K = (k, d) => [h('kbd', {}, k), h('span', {}, d)];
   const body = h('div', {class: 'help'},
@@ -2703,7 +3001,12 @@ function showHelp() {
     h('p', {}, 'Under People in the library, choose Male or Female, then Standing, Walking, Sitting or Wheelchair and click to place a person for scale. Select one to change their pose, style or height. People can be hidden in PNG exports and in 3D.'),
     h('h3', {}, 'Heights'),
     h('p', {}, 'Ceiling, door, window and window sill heights for the whole drawing are under Heights in the panel when nothing is selected. Select a room to give it its own ceiling height, or a door or window to set its own height (and, for windows, how high the sill is above the floor). Select several rooms, doors or windows to set them all at once. In 3D, each stretch of wall rises to the ceiling of the room next to it.'),
+    h('p', {}, 'Objects have a typical height too: select one to change it (a standing desk, a taller bookshelf, a lower sofa), or click Use the typical height to go back. Things that hang on a wall, like shelves, a TV or a pegboard, also have a height off the floor. 3D printers stand on the desk, table or counter under them.'),
     h('p', {}, 'The 3D preview is new, so it can be hidden under View in the panel on the right.'),
+    h('h3', {}, 'Custom objects'),
+    h('p', {}, 'Custom objects in the library has two 3D printers (Bambu Lab H2C and Anker M5), wall shelves and a pegboard for the wall or on a stand. New object makes your own: give it a name, a shape, a colour, its size and height, and how far off the floor it sits. It stays in the library for all your drawings in this browser; drawings you save or export carry their own copy. While placing one, Edit… changes it or removes it from the library.'),
+    h('h3', {}, 'Wall colours and patterns'),
+    h('p', {}, 'With nothing selected, Walls in the panel sets a colour and a pattern (brick, concrete block, wood panels, shiplap, tiles or stripes) for every wall. Select one or more walls to give them their own. Walls with a finish show their colour and hatching on the plan, and their colour and pattern in 3D.'),
     h('h3', {}, 'Install as an app'),
     h('p', {}, 'Floor Planner can be installed and then works offline. In Chrome or Edge, use the Install button in the top bar or the install icon in the address bar. On iPhone or iPad, open it in Safari, tap Share, then Add to Home Screen. In Safari on a Mac, choose File → Add to Dock.'),
     h('p', {}, 'On a computer or an Android phone, the installed app and the website share the same saved drawings. On iPhone and iPad, the Home Screen app keeps its own drawings, separate from Safari: move them with Export → All saved drawings and Import.'),
@@ -2780,7 +3083,7 @@ function wire() {
    The viewer lives in view3d.js and is loaded only when 3D is opened, so the editor never
    depends on it. It gets a plain copy of the drawing and can't change it. If it fails in any
    way, it is closed and the plan carries on. */
-const V3D_API = 6, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
+const V3D_API = 7, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
 let v3d = null, v3dLoading = null, v3dLast = null;   // v3dLast: how the 3D view was left, to pick up there next time
 const v3dKey = () => current.id || 'unsaved:' + doc.name;
 function v3dOptions() { return Object.assign({furniture: true, people: true, labels: true}, prefs.v3d || {}); }
@@ -2826,15 +3129,17 @@ function wallProfile(w, Lw) {
 }
 const heightOver = (prof, s0, s1) => prof.reduce((m, g) => g.s1 > s0 && g.s0 < s1 ? Math.max(m, g.h) : m, 0) || doc.ceilingHeight;
 /* what a small object stands on in 3D: the top of a desk, table, counter, workbench, file cabinet or box under its centre */
-const SURFACES = {desk: 76, table: 76, rtable: 76, counter: 90, ksink: 90, workbench: 91, filecab: 132, box: 45};
+/* what printers stand on: the top of a desk, table, counter, bench, cabinet, box, or one of your own objects on the floor */
+const SURFACES = {desk: 1, table: 1, rtable: 1, counter: 1, ksink: 1, workbench: 1, filecab: 1, box: 1, custom: 1};
+const ON_SURFACE = new Set(['printer', 'h2c', 'm5']);
 function surfaceUnder(it) {
   let top = 0;
   for (const o of doc.items) {
-    if (o === it || !(o.type in SURFACES)) continue;
+    if (o === it || !(o.type in SURFACES) || (o.type === 'custom' && objE(o) > 0)) continue;
     const q = rotP(sub(P(it.x, it.y), P(o.x, o.y)), -(o.rot || 0));
     if (o.type === 'rtable') { if (Math.hypot(q.x, q.y) > Math.min(o.w, o.h) / 2 * .75) continue; }
     else if (Math.abs(q.x) > o.w / 2 || q.y < -o.h / 2 || q.y > (o.type === 'desk' ? -o.h / 2 + o.h * .64 : o.h / 2)) continue;
-    top = Math.max(top, SURFACES[o.type]);
+    top = Math.max(top, objH(o));
   }
   return top;
 }
@@ -2842,14 +3147,14 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
   const jm = jointMap(doc), walls = [], openings = [], profiles = new Map();
   for (const w of doc.walls) {
     const Lw = wLen(w); if (Lw < .01) continue;
-    const prof = wallProfile(w, Lw), g = wallEnds(w, jm), at = (s, side) => add(add(g.a, mul(g.u, s)), mul(g.n, side * g.t)), parts = [];
+    const prof = wallProfile(w, Lw), g = wallEnds(w, jm), at = (s, side) => add(add(g.a, mul(g.u, s)), mul(g.n, side * g.t)), parts = [], fin = wallFinish(w);
     profiles.set(w.id, prof);
     for (const [p0, p1] of wallPieces(w, doc, Lw)) for (const seg of prof) {
       const s0 = Math.max(p0, seg.s0), s1 = Math.min(p1, seg.s1); if (s1 - s0 < .01) continue;
       const poly = [s0 <= .001 ? g.s.L : at(s0, 1), s1 >= Lw - .001 ? g.e.L : at(s1, 1), s1 >= Lw - .001 ? g.e.R : at(s1, -1), s0 <= .001 ? g.s.R : at(s0, -1)];
       parts.push({poly: poly.map(q => ({x: q.x, y: q.y})), h: seg.h});
     }
-    if (parts.length) walls.push({parts});
+    if (parts.length) walls.push({parts, color: fin.color, pattern: fin.pattern});
   }
   for (const o of doc.openings) {
     const w = byId(o.wallId); if (!w) continue;
@@ -2857,14 +3162,15 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
     const a = wA(w), u = wU(w), n = perp(u), t = w.thickness / 2;
     const s0 = clamp(o.offset - o.width / 2, 0, Lw), s1 = clamp(o.offset + o.width / 2, 0, Lw); if (s1 - s0 < .5) continue;
     const p0 = add(a, mul(u, s0)), p1 = add(a, mul(u, s1)), c = add(a, mul(u, (s0 + s1) / 2));
-    const wallH = heightOver(profiles.get(w.id) || [], s0, s1), sill = opSill(o);
+    const wallH = heightOver(profiles.get(w.id) || [], s0, s1), sill = opSill(o), fin = wallFinish(w);
     openings.push({type: o.type, quad: [add(p0, mul(n, t)), add(p1, mul(n, t)), add(p1, mul(n, -t)), add(p0, mul(n, -t))].map(q => ({x: q.x, y: q.y})),
       center: {x: c.x, y: c.y}, u: {x: u.x, y: u.y}, n: {x: n.x, y: n.y}, width: s1 - s0, thickness: w.thickness, hinge: !!o.hinge, swing: !!o.swing,
-      wallH, sill, head: sill + opHeight(o)});
+      wallH, sill, head: sill + opHeight(o), color: fin.color, pattern: fin.pattern});
   }
   return {api: V3D_API, defaultHeight: doc.ceilingHeight, walls, openings,
     rooms: doc.rooms.map(r => { const l = roomLabelPos(r); return {name: r.name, color: r.color, ceiling: roomCeiling(r), pts: r.pts.map(q => ({x: q.x, y: q.y})), label: {x: l.x, y: l.y}}; }),
-    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, base: it.type === 'printer' ? surfaceUnder(it) : 0}; })};
+    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, base: ON_SURFACE.has(it.type) ? surfaceUnder(it) : 0,
+      zH: hasHeight(it) ? objH(it) : null, zE: hasElev(it) ? objE(it) : 0, color: it.type === 'custom' ? it.color : null, shape: it.type === 'custom' ? it.shape : null}; })};
 }
 const emptyFor3D = () => !(doc.walls.length || doc.rooms.length || doc.items.length);
 function set3DSwitch(on) { document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === on))); }
@@ -2981,7 +3287,8 @@ function init() {
 }
 init();
 window.__fp = {get doc() { return doc; }, view, sel, get tool() { return tool; }, parseLen, fmtLen, detectFaces, buildExport, buildExample, loadDoc, importFiles, readIndex,
-  open3D, close3D, model3D, setPersonStyle, personSize, get prefs() { return prefs; }, lengthLabelAt: (x, y) => { const w = wallLabelAt(P(x, y)); return w ? w.id : null; }, get ghost() { return cur.ghost; }, setSel: ids => { setSel(ids); requestRender(); }, get v3d() { return v3d && v3d.ctrl; }, get v3dOpen() { return !!v3d; }, get histLength() { return hist.u.length; }};
+  open3D, close3D, model3D, setPersonStyle, personSize, get prefs() { return prefs; }, lengthLabelAt: (x, y) => { const w = wallLabelAt(P(x, y)); return w ? w.id : null; }, get ghost() { return cur.ghost; }, setSel: ids => { setSel(ids); requestRender(); }, get v3d() { return v3d && v3d.ctrl; }, get v3dOpen() { return !!v3d; }, get histLength() { return hist.u.length; },
+  normalizeDoc, objH, objE, surfaceUnder, wallFinish, get customDefs() { return customDefs; }};
 })();
 </script>
 </body>

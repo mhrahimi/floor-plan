@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const API = 6;
+  const API = 7;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -34,6 +34,8 @@
     handle: hex('9ea5ac'), chrome: hex('d7dbde'), glassDark: hex('30363c'), cab: hex('dcd7ce'), front: hex('e9e5dd'), kick: hex('8f8a82'),
     frame: hex('5d646c'), casing: hex('fbfaf7'), beanbag: hex('c49e55'), seam: hex('a8843f'), woodMid: hex('c0a684'), boxLid: hex('d3cbbe'),
     riser: hex('e2ddd4'), tread: hex('b99b75'), rail: hex('5a5048'), keys: hex('e4e6e8'), screen: hex('23272c'),
+    pBody: hex('2f3337'), pTrim: hex('464b51'), pPlate: hex('8a7a54'), pLit: hex('aebfce'), alu: hex('c4c9ce'), m5base: hex('33373c'), printed: hex('e2863c'),
+    peg: hex('ecebe6'), hole: hex('5c6168'), pot: hex('b8714f'), leaf: hex('6f8f5e'), toolRed: hex('c94b3c'), toolYellow: hex('e0b040'),
   };
   const BOOKS = ['8c4a3c', '3f5d7a', 'c9a227', '5b7a52', 'e7e1d2', '6d4f7a', 'b86b3f', '2f3b45'].map(hex);   // book spines
   const floorColor = c => { const v = hex(c); return v[0] > .99 && v[1] > .99 && v[2] > .99 ? hex('f8f7f3') : v; };
@@ -102,7 +104,7 @@
   }
   /* extrude a plan polygon from height z0 to z1; normals point outward whichever way it winds.
    * With smooth set, sides meeting at less than about 36 degrees share their normals, so curves look round. */
-  function prism(mesh, pts, z0, z1, col, topCol, smooth) {
+  function prism(mesh, pts, z0, z1, col, topCol, smooth, pat) {
     pts = cleanPoly(pts);
     if (pts.length < 3 || !isFinite(z0) || !isFinite(z1) || !(z1 > z0)) return false;
     const A = area2(pts); if (!(Math.abs(A) > 1e-4)) return false;
@@ -112,9 +114,10 @@
       E.push(L < 1e-6 ? null : [s * dy / L, 0, -s * dx / L, L]);
     }
     const vn = (f, g) => (!smooth || !g || f[0] * g[0] + f[2] * g[2] < .81) ? f : (unit3([f[0] * f[3] + g[0] * g[3], 0, f[2] * f[3] + g[2] * g[3]]) || f);
+    const pk = 1 + (pat > 0 ? Math.round(pat) : 0), sc = v => pk === 1 ? v : [v[0] * pk, v[1] * pk, v[2] * pk];
     for (let i = 0; i < n; i++) {
       const f = E[i]; if (!f) continue;
-      const a = pts[i], b = pts[(i + 1) % n], na = vn(f, E[(i - 1 + n) % n]), nb = vn(f, E[(i + 1) % n]);
+      const a = pts[i], b = pts[(i + 1) % n], na = sc(vn(f, E[(i - 1 + n) % n])), nb = sc(vn(f, E[(i + 1) % n]));
       mesh.vert([a.x, z0, a.y], na, col); mesh.vert([b.x, z0, b.y], nb, col); mesh.vert([b.x, z1, b.y], nb, col);
       mesh.vert([a.x, z0, a.y], na, col); mesh.vert([b.x, z1, b.y], nb, col); mesh.vert([a.x, z1, a.y], na, col);
     }
@@ -349,16 +352,16 @@
    *   P.child(dx, dy, deg) and P.map(fn): the same kit in moved, turned or scaled coordinates
    * Parts that touch the object's floor leave a soft contact shadow; P.only(pts) puts one outline in their
    * place, and P.pad(pts, a) / P.noPad() set the faint shadow under the whole object. */
-  function makeKit(ctx, T) {
-    const toItem = T || (p => p);
+  function makeKit(ctx, T, Z) {
+    const toItem = T || (p => p), toZ = Z || (z => z);
     const W2 = p => ctx.xf(toItem(p));
-    const W3 = p => { const q = ctx.xf(toItem({x: p[0], y: p[1]})); return [q.x, p[2], q.y]; };
-    const touch = (pts, z) => { if (!ctx.locked && z < ctx.base + 1.5 && pts && pts.length > 2) ctx.foot.push(pts.map(toItem)); };
+    const W3 = p => { const q = ctx.xf(toItem({x: p[0], y: p[1]})); return [q.x, toZ(p[2]), q.y]; };
+    const touch = (pts, z) => { if (!ctx.locked && toZ(z) < ctx.base + 1.5 && pts && pts.length > 2) ctx.foot.push(pts.map(toItem)); };
     /* a part that can't be built counts as skipped only if its numbers are bad; parts that vanish because
      * the object was drawn tiny (no width left, say) are simply left out */
     const fin2 = pts => !!pts && pts.every(p => isFinite(p.x) && isFinite(p.y)), fin3 = rings => rings.every(r => r.every(p => isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2])));
     const miss = ok => { if (!ok) ctx.skipped++; };
-    const P = (pts, z0, z1, col, top) => { if (!prism(ctx.solid, pts.map(W2), z0, z1, col, top, true)) { miss(fin2(pts) && isFinite(z0) && isFinite(z1)); return; } touch(pts, z0); };
+    const P = (pts, z0, z1, col, top) => { if (!prism(ctx.solid, pts.map(W2), toZ(z0), toZ(z1), col, top, true)) { miss(fin2(pts) && isFinite(z0) && isFinite(z1)); return; } touch(pts, z0); };
     P.q = ctx.q; P.fine = ctx.q >= .6; P.steps = ctx.q >= .9 ? 3 : ctx.q >= .6 ? 2 : 1; P.cs = ctx.q >= .9 ? 3 : ctx.q >= .6 ? 2 : 1;   // corner segments
     P.seg = n => Math.max(4, Math.round(n * ctx.q));
     P.loft = (rings, col, opt) => {
@@ -366,7 +369,7 @@
       if (!loft(opt.glass ? ctx.glass : ctx.solid, rings.map(r => r.map(W3)), col, opt)) { miss(fin3(rings)); return; }
       if (opt.foot === false) return;
       let zm = Infinity, ri = 0; rings.forEach((r, i) => { for (const p of r) if (p[2] < zm) { zm = p[2]; ri = i; } });
-      touch(opt.foot || rings[ri].map(p => ({x: p[0], y: p[1]})), zm);
+      touch(opt.foot || rings[ri].map(p => ({x: p[0], y: p[1]})), zm);   // touch maps the height
     };
     P.slab = (pts, z0, z1, col, r, opt) => {
       opt = opt || {};
@@ -397,7 +400,7 @@
       nu = P.seg(nu); nv = Math.max(3, P.seg(nv)); const grid = [];
       for (let k = 0; k <= nv; k++) { const row = []; for (let i = 0; i < nu; i++) row.push(W3(fn(i / nu, k / nv))); grid.push(row); }
       if (!surface(ctx.solid, grid, col, W3(center))) { miss(fin3(grid)); return; }
-      if (foot) touch(foot, ctx.base);
+      if (foot && toZ(0) < ctx.base + 1.5) ctx.foot.push(foot.map(toItem));
     };
     P.blob = (c, r, col, opt) => {   // an ellipsoid; opt.floor flattens it below that height
       opt = opt || {}; const fl = opt.floor;
@@ -410,13 +413,18 @@
     P.basin = (outer, z0, z1, hole, prof, col, inCol) => {   // a slab with a basin sunk into it (sinks, baths, trays)
       const hb = bbox(hole), lim = Math.min(hb.x1 - hb.x0, hb.y1 - hb.y0) / 2 * .85;
       P.loft([outer.map(p => [p.x, p.y, z0]), outer.map(p => [p.x, p.y, z1])], col, {top: false});
-      if (!holedTop(ctx.solid, outer, hole, z1, col, W2)) miss(fin2(outer) && fin2(hole));
+      if (!holedTop(ctx.solid, outer, hole, toZ(z1), col, W2)) miss(fin2(outer) && fin2(hole));
       P.loft(prof.map(([d, z]) => { d = Math.min(d, lim); return (d > .01 ? (hole.ins ? hole.ins(d) : inset(hole, d)) : hole).map(p => [p.x, p.y, z]); }), inCol, {inside: true, foot: false});
     };
-    P.glass = (pts, z0, z1) => { if (!prism(ctx.glass, pts.map(W2), z0, z1, C.glass)) miss(fin2(pts) && isFinite(z0) && isFinite(z1)); };
-    P.disc = (cx, cy, r, z, col, ry) => { if (!flat(ctx.solid, ellipse(cx, cy, r, ry || r, P.seg(16)).map(W2), z, col)) miss([cx, cy, r, z].every(isFinite)); };
-    P.child = (dx, dy, deg) => { const a = (deg || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return makeKit(ctx, p => toItem({x: dx + p.x * c - p.y * s, y: dy + p.x * s + p.y * c})); };
-    P.map = fn => makeKit(ctx, p => toItem(fn(p)));
+    P.glass = (pts, z0, z1) => { if (!prism(ctx.glass, pts.map(W2), toZ(z0), toZ(z1), C.glass)) miss(fin2(pts) && isFinite(z0) && isFinite(z1)); };
+    P.disc = (cx, cy, r, z, col, ry) => { if (!flat(ctx.solid, ellipse(cx, cy, r, ry || r, P.seg(16)).map(W2), toZ(z), col)) miss([cx, cy, r, z].every(isFinite)); };
+    P.quad = (pts, col, nl) => {   // one flat four-sided face (marks on a face, like pegboard holes), facing nl in the object's coordinates
+      const q = pts.map(W3), a = W3(pts[0]), b = W3([pts[0][0] + nl[0], pts[0][1] + nl[1], pts[0][2] + nl[2]]), nn = unit3(sub3(b, a)); if (!nn) return;
+      ctx.solid.quad(q[0], q[1], q[2], q[3], nn, col);
+    };
+    P.child = (dx, dy, deg) => { const a = (deg || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return makeKit(ctx, p => toItem({x: dx + p.x * c - p.y * s, y: dy + p.x * s + p.y * c}), toZ); };
+    P.map = fn => makeKit(ctx, p => toItem(fn(p)), toZ);
+    P.zmap = fn => makeKit(ctx, toItem, z => toZ(fn(z)));   // the same kit with heights mapped (stretching an object to a new height)
     P.only = pts => { ctx.foot.length = 0; ctx.foot.push(pts.map(toItem)); ctx.locked = true; };
     P.pad = (pts, alpha) => { ctx.pad = {pts: pts.map(toItem), alpha}; };
     P.noPad = () => { ctx.pad = false; };
@@ -433,11 +441,14 @@
     if (ctx.pad === false) return;
     const w = +it.w, h = +it.h, big = kept.length ? kept[0].a : 0;
     if (!ctx.pad && !(ctx.foot.length && big < .55 * w * h)) return;
-    const pts = ctx.pad ? ctx.pad.pts : ROUND[it.type] ? ellipse(0, 0, w * .45, h * .45, 20) : rrect(-w * .46, -h * .46, w * .46, h * .46, Math.min(w, h) * .12, 3);
+    const pts = ctx.pad ? ctx.pad.pts : ROUND[it.type] || (it.type === 'custom' && it.shape === 'cyl') ? ellipse(0, 0, w * .45, h * .45, 20) : rrect(-w * .46, -h * .46, w * .46, h * .46, Math.min(w, h) * .12, 3);
     softShadow(ctx.shade, pts.map(ctx.xf), clamp(Math.min(w, h) * .12, 6, 18), ctx.pad ? ctx.pad.alpha : .11, z - .05, true, ctx.q);
   }
 
   /* ---------- shared pieces ---------- */
+  const hgt = (it, d) => +it.zH > 0 ? +it.zH : d;   // the height set in the editor, else a typical one
+  const elv = (it, d) => Number.isFinite(+it.zE) && it.zE !== null && it.zE !== undefined ? +it.zE : d;
+  const zs = (P, k, z0) => Math.abs(k - 1) < 1e-6 ? P : P.zmap(z => (z0 || 0) + (z - (z0 || 0)) * k);   // stretch heights by k (from z0)
   function pull(P, a, b, r) {   // a bar handle from a to b on a front face (y), standing proud of it
     const off = 2.4, rr = r || .6, A = [a[0], a[1] + off, a[2]], B = [b[0], b[1] + off, b[2]];
     P.tube(A, B, rr, C.handle, {seg: 8});
@@ -680,9 +691,9 @@
       if (rp.length > 2) P.path(rp, 2.2, C.rail, {seg: 8, side: [0, 0, 1]});
     },
     column(P, w, h, it, H) { P(rect(-w / 2, -h / 2, w / 2, h / 2), 0, H, C.ink); },
-    counter(P, w, h) { cabinet(P, w, h); },
-    ksink(P, w, h) {   // two bowls sunk into the worktop, as in the plan, and a tap between them at the back
-      const top = 90, body = 86, m = Math.min(6, w * .06), bw = (w - 3 * m) / 2, by = -h / 2 + m + 5, bh = h - 2 * m - 5, d = 17.5;
+    counter(P, w, h, it) { cabinet(P, w, h, {top: hgt(it, 90)}); },
+    ksink(P, w, h, it) {   // two bowls sunk into the worktop, as in the plan, and a tap between them at the back
+      const top = hgt(it, 90), body = top - 4, m = Math.min(6, w * .06), bw = (w - 3 * m) / 2, by = -h / 2 + m + 5, bh = h - 2 * m - 5, d = clamp(Math.min(17.5, top - 18), 3, 17.5);
       const bowls = [[-w / 2 + m, -w / 2 + m + bw], [m / 2, m / 2 + bw]], edges = [-w / 2, 0, w / 2];
       cabinet(P, w, h, {top, ct: 4, noTop: true, cut: {x0: bowls[0][0], x1: bowls[1][1], y0: by, y1: by + bh, z: top - d - 3, mid: [bowls[0][1], bowls[1][0]]}});
       bowls.forEach(([x0, x1], i) => {
@@ -692,8 +703,8 @@
       });
       faucet(P, 0, -h / 2 + m * .7 + 1.5, top, Math.max(8, by + bh * .45 - (-h / 2 + m * .7 + 1.5)));
     },
-    stove(P, w, h) {   // a freestanding range: oven door with a window, knobs, steel hob, burners and cast-iron grates
-      const fy = h / 2 - 1.6, top = 88, k = Math.min(w, h);
+    stove(P0, w, h, it) {   // a freestanding range: oven door with a window, knobs, steel hob, burners and cast-iron grates
+      const P = zs(P0, hgt(it, 90) / 90), fy = h / 2 - 1.6, top = 88, k = Math.min(w, h);
       P(rect(-w / 2 + 1, -h / 2, w / 2 - 1, fy - 5), 0, 8, C.kick);
       P.slab(rrect(-w / 2, -h / 2, w / 2, fy, .8, P.cs), 8, top, C.appliance, .6);
       P.slab(rrect(-w / 2 + .4, fy, w / 2 - .4, h / 2, .8, P.cs), 9, 71, C.appliance, .8, {rb: .5});
@@ -713,8 +724,8 @@
         for (const q of [rect(x0, y0, x1, y0 + gb), rect(x0, y1 - gb, x1, y1), rect(x0, y0, x0 + gb, y1), rect(x1 - gb, y0, x1, y1), rect(xm - gb / 2, y0, xm + gb / 2, y1), rect(x0, ym - gb / 2, x1, ym + gb / 2)]) P(q, zg, zg + 1.2, C.ink);
       }
     },
-    fridge(P, w, h) {   // freezer drawer below, one door above (two, French style, when 80 cm or wider)
-      const H = 180, dy = h / 2 - 4.5, g = .35, zf = 66;
+    fridge(P0, w, h, it) {   // freezer drawer below, one door above (two, French style, when 80 cm or wider)
+      const P = zs(P0, hgt(it, 180) / 180), H = 180, dy = h / 2 - 4.5, g = .35, zf = 66;
       P(rect(-w / 2 + 3, -h / 2 + 3, w / 2 - 3, dy - 3), 0, 2, C.dark);
       P.slab(rrect(-w / 2, -h / 2, w / 2, dy, 1.5, P.cs), 2, H, C.cab, 1.5);
       const door = (x0, x1, z0, z1) => P.slab(rrect(x0 + g, dy, x1 - g, h / 2, 1.2, P.cs), z0 + g, z1 - g, C.appliance, 1.5, {rb: 1});
@@ -722,8 +733,8 @@
       if (w >= 80) { door(-w / 2, 0, zf, H); door(0, w / 2, zf, H); for (const s of [-1, 1]) pull(P, [s * 3.5, h / 2, zf + 30], [s * 3.5, h / 2, zf + 75], .8); }
       else { door(-w / 2, w / 2, zf, H); pull(P, [w / 2 - 5.5, h / 2, zf + 30], [w / 2 - 5.5, h / 2, zf + 75], .8); }
     },
-    washer(P, w, h) {   // a front loader: control strip with display and dial, porthole door
-      const H = 85, fy = h / 2 - .5, r = Math.min(w, H) * .3, zc = 42;
+    washer(P0, w, h, it) {   // a front loader: control strip with display and dial, porthole door
+      const P = zs(P0, hgt(it, 85) / 85), H = 85, fy = h / 2 - .5, r = Math.min(w, H) * .3, zc = 42;
       P(rect(-w / 2 + 3, -h / 2 + 3, w / 2 - 3, fy - 3), 0, 1.5, C.dark);
       P.slab(rrect(-w / 2, -h / 2, w / 2, fy, 1.5, P.cs), 1.5, H, C.appliance, 1.2);
       P(rect(-w * .02, fy - .2, w * .3, fy + .3), 75, 80.5, C.ink);
@@ -741,15 +752,15 @@
       P.slab(ellipse(0, cy + .4, rx * 1.01, ry * 1.01, P.seg(24)), 39, 41.2, C.porcelain, .8, {rb: .4});
       P.slab(ellipse(0, cy + .8, rx * .97, ry * .97, P.seg(24)), 41.2, 43.6, C.porcelain, 1.2, {dome: .5});
     },
-    vanity(P, w, h) {   // a basin sunk into the top of a two-door cabinet, tap behind it
-      const top = 86, body = 83, rx = Math.min(w * .36, 28), ry = h * .3, cy = h * .08, ty = -h / 2 + h * .14;
+    vanity(P, w, h, it) {   // a basin sunk into the top of a two-door cabinet, tap behind it
+      const top = Math.max(30, hgt(it, 86)), body = top - 3, rx = Math.min(w * .36, 28), ry = h * .3, cy = h * .08, ty = -h / 2 + h * .14;
       cabinet(P, w, h, {top, ct: 3, kick: 10, drawer: false, pair: true, mod: Math.max(w, 1), noTop: true, cut: {x0: -rx - .5, x1: rx + .5, y0: cy - ry - .5, y1: cy + ry + .5, z: top - 17}});
       P.basin(rect(-w / 2, -h / 2, w / 2, h / 2), body, top, ellipse(0, cy, rx, ry, P.seg(28)), [[0, top], [.6, top - 1], [2.5, top - 7], [ry * .35, top - 12], [ry * .62, top - 13.5]], C.porcelain, C.porcelain);
       P.disc(0, cy, 1.8, top - 13.44, C.chrome);
       faucet(P, 0, ty, top, Math.max(5, cy - ry * .45 - ty), .7);
     },
-    bathtub(P, w, h) {   // built in: the rim, a deep rounded basin, the drain at the tap end
-      const top = 56, m = Math.min(7, h * .1), r = Math.min(w, h) * .28, d = 42;
+    bathtub(P0, w, h, it) {   // built in: the rim, a deep rounded basin, the drain at the tap end
+      const P = zs(P0, hgt(it, 56) / 56), top = 56, m = Math.min(7, h * .1), r = Math.min(w, h) * .28, d = 42;
       P.basin(rrect(-w / 2, -h / 2, w / 2, h / 2, 1.5, P.cs), 0, top, rrect(-w / 2 + m, -h / 2 + m, w / 2 - m, h / 2 - m, r, P.seg(5)),
         [[0, top], [1, top - 2], [3, top - 18], [7, top - d + 6], [11, top - d + 1.5], [14, top - d]], C.porcelain, C.porcelain);
       P.disc(-w / 2 + m + 11, 0, 2.6, top - d + .06, C.chrome);
@@ -771,9 +782,9 @@
       P.tube([0, yw, 200], [0, yw + 22, 200], .9, C.chrome, {seg: 8});
       P.tube([0, yw + 26, 198.5], [0, yw + 26, 200.5], Math.min(11, w * .12), C.chrome, {seg: 20});
     },
-    bed(P, w, h) {   // headboard, wooden frame on a plinth, mattress, duvet with its folded top, a throw and pillows
-      const hb = 7, y0 = -h / 2 + hb, m = Math.min(8, w * .06), ph = Math.min(40, h * .17), py = -h / 2 + m, yd = py + ph + m;
-      P.slab(rrect(-w / 2, -h / 2, w / 2, y0, 2.5, P.cs), 0, 100, C.headboard, 3);
+    bed(P0, w, h, it) {   // headboard, wooden frame on a plinth, mattress, duvet with its folded top, a throw and pillows
+      const H = hgt(it, 100), P = zs(P0, Math.min(1, H / 62)), hb = 7, y0 = -h / 2 + hb, m = Math.min(8, w * .06), ph = Math.min(40, h * .17), py = -h / 2 + m, yd = py + ph + m;
+      P0.slab(rrect(-w / 2, -h / 2, w / 2, y0, 2.5, P.cs), 0, H, C.headboard, 3);
       P(rect(-w / 2 + 6, y0, w / 2 - 6, h / 2 - 6), 0, 8, C.legs);
       P.slab(rrect(-w / 2, y0 - .5, w / 2, h / 2, 2, P.cs), 8, 31, C.wood, 1.2, {rb: .8});
       P.slab(rrect(-w / 2 + 2.5, y0 + .5, w / 2 - 2.5, h / 2 - 2.5, 5, P.cs), 30, 53, C.mattress, 5, {rb: 3});
@@ -786,10 +797,10 @@
       if (w >= 110) { const pw = (w - 3 * m) / 2; pill(-w / 2 + m, -w / 2 + m + pw); pill(m / 2, m / 2 + pw); } else pill(-w / 2 + m, w / 2 - m);
       P.only(rrect(-w / 2, -h / 2, w / 2, h / 2, 2, P.cs));
     },
-    sofa(P, w, h) { sofa(P, w, h); },
-    armchair(P, w, h) { sofa(P, w, h, 1); },
-    beanbag(P, w, h) {   // a lounger: a soft back rising behind a seat hollow, folds near the floor, a piped seam round its middle
-      const Hb = clamp(Math.min(w, h) * .85, 35, 95), rx = w / 2, ry = h / 2;
+    sofa(P, w, h, it) { sofa(zs(P, hgt(it, 82) / 82), w, h); },
+    armchair(P, w, h, it) { sofa(zs(P, hgt(it, 82) / 82), w, h, 1); },
+    beanbag(P, w, h, it) {   // a lounger: a soft back rising behind a seat hollow, folds near the floor, a piped seam round its middle
+      const Hb = hgt(it, clamp(Math.min(w, h) * .85, 35, 95)), rx = w / 2, ry = h / 2;
       const top = (X, Y) => { const t = clamp((.1 - Y) / .95, 0, 1), b = t * t * (3 - 2 * t); return Hb * (.46 + .54 * b) - Hb * .14 * Math.exp(-(X * X / .2 + (Y - .2) * (Y - .2) / .15)); };
       const at = (u, v, out) => {
         const a = u * Math.PI * 2, th = Math.PI * (1 - Math.cos(Math.PI * v)) / 2, zeta = (1 - Math.cos(th)) / 2;
@@ -799,25 +810,25 @@
       P.surf(at, 36, 22, C.beanbag, [0, 0, Hb * .35], ellipse(0, 0, rx * .82, ry * .82, 18));
       if (P.fine) { const n = 48, seam = []; for (let i = 0; i <= n; i++) seam.push(at(i / n, .5, .004)); P.path(seam, .55, C.seam, {seg: 6, side: [0, 0, 1]}); }
     },
-    table(P, w, h) {   // a top on tapered legs with an apron, and chairs along both long sides
-      const c = Math.min(42, h * .28), ty = c * .55, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8), cd = Math.max(c, 30);
+    table(P, w, h, it) {   // a top on tapered legs with an apron, and chairs along both long sides
+      const T = Math.max(12, hgt(it, 76)), c = Math.min(42, h * .28), ty = c * .55, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8), cd = Math.max(c, 30);
       for (let i = 0; i < n; i++) {
         const cx = -w / 2 + (i + .5) * w / n;
         diningChair(P.child(cx, -h / 2 + cd / 2, 0), cw, cd); diningChair(P.child(cx, h / 2 - cd / 2, 180), cw, cd);
       }
       const y0 = -h / 2 + ty, y1 = h / 2 - ty;
-      P.slab(rrect(-w / 2, y0, w / 2, y1, 2, P.cs), 73, 76, C.wood, .8, {rb: .5});
-      P(rect(-w / 2 + 5, y0 + 5, w / 2 - 5, y1 - 5), 65, 73, C.woodDark);
-      for (const x of [-w / 2 + 5.5, w / 2 - 5.5]) for (const y of [y0 + 5.5, y1 - 5.5]) sqLeg(P, x, y, 3.6, 5.5, 73, C.woodDark);
+      P.slab(rrect(-w / 2, y0, w / 2, y1, 2, P.cs), T - 3, T, C.wood, .8, {rb: .5});
+      P(rect(-w / 2 + 5, y0 + 5, w / 2 - 5, y1 - 5), Math.max(1, T - 11), T - 3, C.woodDark);
+      for (const x of [-w / 2 + 5.5, w / 2 - 5.5]) for (const y of [y0 + 5.5, y1 - 5.5]) sqLeg(P, x, y, 3.6, 5.5, T - 3, C.woodDark);
     },
-    rtable(P, w, h) {   // a round top on a pedestal, chairs around it
-      const R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = R0 - c * .55, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7), cd = Math.max(c, 30);
+    rtable(P, w, h, it) {   // a round top on a pedestal, chairs around it
+      const T = Math.max(12, hgt(it, 76)), kz = (T - 3) / 73, R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = R0 - c * .55, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7), cd = Math.max(c, 30);
       for (let i = 0; i < n; i++) diningChair(P.child(0, 0, i * 360 / n).child(0, -R0 + cd / 2, 0), cw, cd);
-      P.slab(ellipse(0, 0, rt, rt, P.seg(40)), 73, 76, C.wood, .8, {rb: .5});
-      P.lathe([[rt * .42, 0], [rt * .42, 2], [rt * .38, 3.2], [9, 4.5], [5.5, 10], [4.5, 62], [6.5, 69], [rt * .3, 72.2], [rt * .3, 73]], C.woodDark, {seg: 24});
+      P.slab(ellipse(0, 0, rt, rt, P.seg(40)), T - 3, T, C.wood, .8, {rb: .5});
+      zs(P, kz).lathe([[rt * .42, 0], [rt * .42, 2], [rt * .38, 3.2], [9, 4.5], [5.5, 10], [4.5, 62], [6.5, 69], [rt * .3, 72.2], [rt * .3, 73]], C.woodDark, {seg: 24});
     },
-    desk(P, w, h) {   // a top on a steel frame, a monitor and keyboard, and an office chair pulled up to it
-      const dh = h * .64, y0 = -h / 2, y1 = -h / 2 + dh, top = 76, cw = Math.min(46, w * .4), ch = Math.min(44, h * .42), cy0 = -h / 2 + dh - ch * .35;
+    desk(P, w, h, it) {   // a top on a steel frame, a monitor and keyboard, and an office chair pulled up to it
+      const dh = h * .64, y0 = -h / 2, y1 = -h / 2 + dh, top = Math.max(15, hgt(it, 76)), cw = Math.min(46, w * .4), ch = Math.min(44, h * .42), cy0 = -h / 2 + dh - ch * .35;
       P.slab(rrect(-w / 2, y0, w / 2, y1, 1.5, P.cs), top - 2.5, top, C.wood, .8, {rb: .4});
       const lx = w / 2 - 4.5;
       for (const s of [-1, 1]) {
@@ -835,8 +846,8 @@
       }
       officeChair(P.child(0, cy0 + ch / 2, 180), cw, ch);
     },
-    wardrobe(P, w, h) {   // carcass on a plinth, doors with shadow gaps and long bar handles
-      const H = 200, fy = h / 2, back = fy - 2, plinth = 8, n = w > 150 ? 3 : w > 70 ? 2 : 1, dw = w / n, g = .3;
+    wardrobe(P0, w, h, it) {   // carcass on a plinth, doors with shadow gaps and long bar handles
+      const P = zs(P0, hgt(it, 200) / 200), H = 200, fy = h / 2, back = fy - 2, plinth = 8, n = w > 150 ? 3 : w > 70 ? 2 : 1, dw = w / n, g = .3;
       P(rect(-w / 2 + 1, -h / 2, w / 2 - 1, back - 4), 0, plinth, C.legs);
       P.slab(rect(-w / 2, -h / 2, w / 2, back), plinth, H, C.woodMid, .6);
       for (let i = 0; i < n; i++) {
@@ -845,9 +856,9 @@
         pull(P, [n === 1 ? x1 - 4 : hx, fy, 92], [n === 1 ? x1 - 4 : hx, fy, 128], .7);
       }
     },
-    box(P, w, h) { P.slab(rect(-w / 2 + .4, -h / 2 + .4, w / 2 - .4, h / 2 - .4), 0, 40, C.box, .6); P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), 36, 45, C.boxLid, .8, {rb: .3}); },
-    bookshelf(P, w, h, it) {   // 2 m tall: sides, back, five shelves, and books of varying sizes (the same each time for a given shelf)
-      const H = 200, t = 2, n = 5, sh = (H - t) / n, inner = H - t;
+    box(P0, w, h, it) { const P = zs(P0, hgt(it, 45) / 45); P.slab(rect(-w / 2 + .4, -h / 2 + .4, w / 2 - .4, h / 2 - .4), 0, 40, C.box, .6); P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), 36, 45, C.boxLid, .8, {rb: .3}); },
+    bookshelf(P, w, h, it) {   // sides, back, a shelf about every 40 cm, and books of varying sizes (the same each time for a given shelf)
+      const H = Math.max(10, hgt(it, 200)), t = 2, n = clamp(Math.round((H - t) / 40), 1, 15), sh = (H - t) / n, inner = H - t;
       P(rect(-w / 2, -h / 2, -w / 2 + t, h / 2), 0, H, C.wood); P(rect(w / 2 - t, -h / 2, w / 2, h / 2), 0, H, C.wood);
       P(rect(-w / 2 + t, -h / 2, w / 2 - t, -h / 2 + 1.2), 0, H, C.woodDark);
       for (let i = 0; i <= n; i++) { const z = i === n ? inner : i * sh; P(rect(-w / 2 + t, -h / 2, w / 2 - t, h / 2), z, z + t, C.wood); }
@@ -865,13 +876,13 @@
       }
     },
     tv(P, w, h, it) {
-      if (it.mount !== 'stand') {   // on the wall: a bracket and a slim screen, centred about 1.25 m up
-        const th = Math.min(w * .5625, 200), z0 = Math.max(40, 125 - th / 2);
+      if (it.mount !== 'stand') {   // on the wall: a bracket and a slim screen, centred about 1.25 m up unless set
+        const th = Math.min(w * .5625, 200), z0 = elv(it, Math.max(40, 125 - th / 2));
         P(rect(-w * .12, -h / 2, w * .12, -h / 2 + 2.5), z0 + th * .3, z0 + th * .7, C.dark);
         P.slab(rrect(-w / 2, -h / 2 + 2, w / 2, h / 2, .8, P.cs), z0, z0 + th, C.screen, .6, {rb: .6});
         return;
       }
-      const ch = clamp(h * 1.1, 40, 55), tw = Math.min(w * .86, w - 6), th = tw * .5625, ty = -h / 2 + h * .3, lz = 10;   // a media console on legs, the TV on its foot
+      const ch = Math.max(8, hgt(it, 50)), tw = Math.min(w * .86, w - 6), th = tw * .5625, ty = -h / 2 + h * .3, lz = 10;   // a media console on legs, the TV on its foot
       for (const x of [-w / 2 + 5, w / 2 - 5]) for (const y of [-h / 2 + 4, h / 2 - 4]) P.tube([x, y, 0], [x, y, lz + 1], [1, 1.6], C.legs, {seg: 8});
       P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 1.5, 1, P.cs), lz, ch, C.woodDark, .8, {rb: .5});
       const nd = w > 120 ? 3 : 2;
@@ -881,11 +892,12 @@
       P.slab(rrect(-tw / 2, ty - 2, tw / 2, ty + 2, .8, P.cs), ch + 7, ch + 7 + th, C.screen, .6, {rb: .6});
     },
     whiteboard(P, w, h, it) {
-      const bh = clamp(w * .67, 50, 150);
-      if (it.mount !== 'stand') {   // on the wall from 90 cm up: aluminium frame, white face, pen tray
-        P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 1, .8, P.cs), 90, 90 + bh, C.steel, .8, {rb: .8});
-        P(rect(-w / 2 + 2, h / 2 - 1.5, w / 2 - 2, h / 2), 92, 88 + bh, C.porcelain);
-        P.slab(rect(-w * .3, h / 2, w * .3, h / 2 + 6), 88, 91, C.steel, .4);
+      const bh = Math.max(10, hgt(it, clamp(w * .67, 50, 150)));
+      if (it.mount !== 'stand') {   // on the wall, 90 cm up unless set: aluminium frame, white face, pen tray
+        const e = elv(it, 90);
+        P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 1, .8, P.cs), e, e + bh, C.steel, .8, {rb: .8});
+        P(rect(-w / 2 + 2, h / 2 - 1.5, w / 2 - 2, h / 2), e + 2, e + bh - 2, C.porcelain);
+        P.slab(rect(-w * .3, h / 2, w * .3, h / 2 + 6), e - 2, e + 1, C.steel, .4);
         return;
       }
       const fw = Math.min(6, w * .04), top = 75 + bh;   // a mobile board: two feet on castors, two uprights, a two-sided board
@@ -900,19 +912,22 @@
       P(rect(-w / 2 + fw + 1.5, -2, w / 2 - fw - 1.5, -1.5), 76.5, top - 1.5, C.porcelain);
       P.slab(rect(-w * .3, 1.5, w * .3, 7), 73, 76, C.steel, .4);
     },
-    workbench(P, w, h) {   // a thick wooden top, square legs with rails, a shelf underneath and a vise on the front corner
-      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), 85, 91, C.wood, .8, {rb: .4});
-      for (const x of [-w / 2 + 6, w / 2 - 6]) for (const y of [-h / 2 + 6, h / 2 - 6]) P(rect(x - 3.5, y - 3.5, x + 3.5, y + 3.5), 0, 85, C.woodDark);
-      for (const x of [-w / 2 + 6, w / 2 - 6]) P(rect(x - 2, -h / 2 + 9, x + 2, h / 2 - 9), 10, 16, C.woodDark);
-      P.slab(rect(-w / 2 + 9, -h / 2 + 6, w / 2 - 9, h / 2 - 6), 16, 18.5, C.wood, .4);
-      const vw = Math.min(24, w * .2), vx = -w / 2 + 6 + vw / 2;
-      P.slab(rect(vx - vw / 2, h / 2 - 2, vx + vw / 2, h / 2 + 2), 80, 93, C.steel, .5);
-      P.slab(rect(vx - vw / 2, h / 2 + 4, vx + vw / 2, h / 2 + 7), 80, 93, C.steel, .5);
-      P.tube([vx, h / 2 + 2, 85], [vx, h / 2 + 12, 85], 1.1, C.dark, {seg: 8});
-      P.tube([vx - 9, h / 2 + 12, 85], [vx + 9, h / 2 + 12, 85], .7, C.dark, {seg: 6});
+    workbench(P, w, h, it) {   // a thick wooden top, square legs with rails, a shelf underneath and a vise on the front corner
+      const T = Math.max(12, hgt(it, 91)), lo = T > 45;
+      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), T - 6, T, C.wood, .8, {rb: .4});
+      for (const x of [-w / 2 + 6, w / 2 - 6]) for (const y of [-h / 2 + 6, h / 2 - 6]) P(rect(x - 3.5, y - 3.5, x + 3.5, y + 3.5), 0, T - 6, C.woodDark);
+      if (lo) {
+        for (const x of [-w / 2 + 6, w / 2 - 6]) P(rect(x - 2, -h / 2 + 9, x + 2, h / 2 - 9), 10, 16, C.woodDark);
+        P.slab(rect(-w / 2 + 9, -h / 2 + 6, w / 2 - 9, h / 2 - 6), 16, 18.5, C.wood, .4);
+      }
+      const vw = Math.min(24, w * .2), vx = -w / 2 + 6 + vw / 2, vz = T - 6;
+      P.slab(rect(vx - vw / 2, h / 2 - 2, vx + vw / 2, h / 2 + 2), vz - 5, vz + 8, C.steel, .5);
+      P.slab(rect(vx - vw / 2, h / 2 + 4, vx + vw / 2, h / 2 + 7), vz - 5, vz + 8, C.steel, .5);
+      P.tube([vx, h / 2 + 2, vz], [vx, h / 2 + 12, vz], 1.1, C.dark, {seg: 8});
+      P.tube([vx - 9, h / 2 + 12, vz], [vx + 9, h / 2 + 12, vz], .7, C.dark, {seg: 6});
     },
-    filecab(P, w, h) {   // four drawers, each with a pull and a label holder
-      const H = 132, n = 4, dh = (H - 6) / n;
+    filecab(P, w, h, it) {   // a drawer for about every 31 cm of height, each with a pull and a label holder
+      const H = Math.max(10, hgt(it, 132)), n = clamp(Math.round((H - 6) / 31.5), 1, 10), dh = (H - 6) / n;
       P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2 - 1.5, .8, P.cs), 0, H, C.steel, .8);
       for (let i = 0; i < n; i++) {
         const z0 = 4 + i * dh, z1 = z0 + dh - 1;
@@ -921,8 +936,128 @@
         if (P.fine) P(rect(-w * .1, h / 2 - .2, w * .1, h / 2 + .3), z1 - 5, z1 - 2.5, C.porcelain);
       }
     },
-    printer(P, w, h, it) {
-      const b = +it.base || 0;
+    h2c(P0, w, h, it) {   // Bambu Lab H2C, 49 x 51 x 63 cm: dark enclosure, glass door and lid, the bed, gantry and toolhead inside, screen on the front
+      const b = +it.base || 0, H = 62.6, P = zs(P0.zmap(z => z + b), hgt(it, H) / H), sh = 2.4, fy = h / 2, base = 11, lid = 57;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) P(rect(sx * (w / 2 - 6) - 2.5, sy * (h / 2 - 6) - 2.5, sx * (w / 2 - 6) + 2.5, sy * (h / 2 - 6) + 2.5), 0, 1.2, C.ink);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2, 2.5, P.cs), 1.2, base, C.pBody, 1, {rb: .8});
+      P(rect(-w / 2, -h / 2, -w / 2 + sh, fy - sh), base, lid, C.pBody); P(rect(w / 2 - sh, -h / 2, w / 2, fy - sh), base, lid, C.pBody);
+      P(rect(-w / 2 + sh, -h / 2, w / 2 - sh, -h / 2 + sh), base, lid, C.pBody);
+      P.slab(rect(-w / 2, -h / 2, w / 2, -h / 2 + 6), lid, H, C.pBody, .8); P.slab(rect(-w / 2, fy - 5, w / 2, fy), lid, H, C.pBody, .8);
+      P(rect(-w / 2, -h / 2 + 6, -w / 2 + 4, fy - 5), lid, H, C.pBody); P(rect(w / 2 - 4, -h / 2 + 6, w / 2, fy - 5), lid, H, C.pBody);
+      P.glass(rect(-w / 2 + 4, -h / 2 + 6, w / 2 - 4, fy - 5), H - 1.4, H - .7);
+      P(rect(-w / 2, fy - sh, -w / 2 + 3.2, fy), base, lid, C.pTrim); P(rect(w / 2 - 3.2, fy - sh, w / 2, fy), base, lid, C.pTrim);
+      P(rect(-w / 2 + 3.2, fy - sh, w / 2 - 3.2, fy), lid - 7, lid, C.pTrim);
+      P.glass(rect(-w / 2 + 3.2, fy - 1.5, w / 2 - 3.2, fy - .7), base + .4, lid - 7);
+      P(rect(w * .1, fy - .1, w * .4, fy + .3), lid - 6.2, lid - 1.2, C.pLit);
+      P.slab(rect(w / 2 - 6, fy - .4, w / 2 - 4.8, fy + 1.4), base + 14, base + 30, C.pTrim, .3);
+      P(rect(-w * .3, -h * .27, w * .3, h * .28), base + 6, base + 7.5, C.dark);
+      P(rect(-w * .33, -h * .3, w * .33, h * .31), base + 7.5, base + 8.1, C.pPlate);
+      if (P.fine) P.slab(rrect(-w * .08, -h * .02, w * .06, h * .1, 2, P.cs), base + 8.1, base + 15, C.printed, .8);
+      for (const sx of [-1, 1]) P(rect(sx * (w / 2 - sh - 2) - 1, -h / 2 + sh, sx * (w / 2 - sh - 2) + 1, fy - sh - 1), lid - 4.5, lid - 2.5, C.alu);
+      const gy = -h * .04, tx = w * .06;
+      P(rect(-w / 2 + sh + 1, gy - 1.2, w / 2 - sh - 1, gy + 1.2), lid - 5, lid - 2.6, C.dark);
+      P.slab(rrect(tx - 4.5, gy - 3.5, tx + 4.5, gy + 4.5, 1, P.cs), lid - 16, lid - 3, C.pTrim, .8);
+      P.tube([tx, gy + .5, lid - 16], [tx, gy + .5, lid - 17.6], [.7, .3], C.chrome, {seg: 6});
+    },
+    m5(P0, w, h, it) {   // Anker M5, 50 x 44 x 47 cm: a base with the screen, the bed sliding front to back, an aluminium gantry with the toolhead
+      const b = +it.base || 0, H = 47, P = zs(P0.zmap(z => z + b), hgt(it, H) / H), yc = -h * .06, ux = w / 2 - 3.5;
+      P.slab(rrect(-w / 2 + 1, -h / 2 + 2, w / 2 - 1, h / 2 - 3, 2, P.cs), 0, 7, C.m5base, 1);
+      P.slab(rect(w * .14, h / 2 - 9.5, w * .42, h / 2 - 8.3), 7, 13, C.screen, .3, {lean: -3});
+      const bw = Math.min(13.5, w * .3), bd = Math.min(14, h * .34);
+      P(rect(-bw, yc - bd + 2, bw, yc + bd + 2), 7, 8.6, C.alu);
+      P(rect(-bw + 1, yc - bd + 3, bw - 1, yc + bd + 1), 8.6, 9.3, C.ink);
+      for (const sx of [-1, 1]) {
+        P(rect(sx * ux - 3, yc - 3.5, sx * ux + 3, yc + 3.5), 0, 6, C.m5base);
+        P.slab(rect(sx * ux - 2.2, yc - 3, sx * ux + 2.2, yc + 3), 6, H - 3.5, C.alu, .4);
+      }
+      P.slab(rect(-w / 2 + 1.3, yc - 3, w / 2 - 1.3, yc + 3), H - 4, H, C.alu, .6);
+      const zx = 27, hx = w * .05;
+      P.slab(rect(-ux + 2.2, yc + 3, ux - 2.2, yc + 6.5), zx, zx + 3.5, C.ink, .3);
+      P.slab(rrect(hx - 4, yc + 5, hx + 4, yc + 12, 1, P.cs), zx - 5, zx + 5.5, C.pTrim, .8);
+      P.tube([hx, yc + 9, zx - 5], [hx, yc + 9, zx - 6.6], [.6, .3], C.chrome, {seg: 6});
+      if (P.fine) P.slab(rrect(-4, yc - 2, 4, yc + 6, 2, P.cs), 9.3, 15, C.printed, .8);
+    },
+    shelves(P, w, h, it) {   // floating boards on L brackets, books, and a plant on the top shelf
+      const e = elv(it, 100), H = Math.max(3, hgt(it, 80)), t = 2.5, n = clamp(Math.round(H / 38) + 1, 1, 10), gap = n > 1 ? (H - t) / (n - 1) : 0, back = -h / 2;
+      let seed = 7 + Math.abs(Math.round((+it.x || 0) * 3 + (+it.y || 0) * 5)) % 991; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+      for (let i = 0; i < n; i++) {
+        const z = e + i * gap, room = i < n - 1 ? gap - t - 1.5 : 26;
+        P.slab(rect(-w / 2, back, w / 2, h / 2), z, z + t, C.wood, .5, {rb: .3});
+        for (const s of [-1, 1]) {
+          const x = s * w * .32;
+          P(rect(x - 1.2, back, x + 1.2, back + .5), Math.max(0, z - 12), z, C.dark);
+          P(rect(x - 1.2, back + .5, x + 1.2, back + h * .8), z - .5, z, C.dark);
+        }
+        if (room < 8) continue;
+        const top = i === n - 1;
+        if (top && P.fine && w > 40) {
+          const px = w / 2 - Math.min(10, w * .14), py = back + h * .5, r = Math.min(6, h * .25, w * .09);
+          P.lathe([[r * .72, z + t], [r, z + t + r * 1.6]], C.pot, {cx: px, cy: py, seg: 14});
+          P.blob([px, py, z + t + r * 1.6 + r * .8], [r * 1.35, r * 1.25, r * 1.1], C.leaf, {nu: 12, nv: 7});
+        }
+        let x = -w / 2 + 3; const xEnd = top && w > 40 ? w * .15 : w / 2 - 3;
+        while (x < xEnd - 2) {
+          const bw = 1.8 + rnd() * 2.6, bh = Math.min(room, 14 + rnd() * 10), dep = Math.min(h - 1.5, 14 + rnd() * 6);
+          if (rnd() < .12) { x += 4 + rnd() * 6; continue; }
+          const x1 = Math.min(x + bw, xEnd); if (x1 - x < 1) break;
+          P(rect(x, back + 1, x1, back + dep), z + t, z + t + bh, BOOKS[Math.floor(rnd() * BOOKS.length)]);
+          x = x1 + .25;
+        }
+      }
+    },
+    pegboard(P, w, h, it) {   // a perforated board with hooks and tools; on the wall, or on a frame standing on castors
+      const stand = it.mount === 'stand', H = Math.max(10, hgt(it, stand ? 180 : 60));
+      const board = (x0, x1, yb, z0, z1, faces) => {   // the board from yb (its back) .6 cm forward, holes on the given faces (+1 front, -1 back)
+        P.slab(rect(x0, yb, x1, yb + .6), z0, z1, C.peg, .2);
+        const pitch = P.fine ? 5 : 8, nx = Math.max(0, Math.floor((x1 - x0 - 3) / pitch)), nz = Math.max(0, Math.floor((z1 - z0 - 3) / pitch));
+        const ox = (x0 + x1) / 2 - (nx - 1) * pitch / 2, oz = (z0 + z1) / 2 - (nz - 1) * pitch / 2, r = .42;
+        for (const f of faces) {
+          const y = f > 0 ? yb + .63 : yb - .03;
+          for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+            const x = ox + i * pitch, z = oz + j * pitch, q = [[x - r, y, z - r], [x + r, y, z - r], [x + r, y, z + r], [x - r, y, z + r]];
+            P.quad(q, C.hole, [0, f, 0]);
+          }
+        }
+      };
+      const tools = (yf, z0, z1) => {   // hung on the front face (at yf): a hammer, a wrench, screwdrivers in a holder, and a little shelf
+        if (!P.fine || w < 50) return;
+        const zc = (z0 + z1) / 2, k = Math.min(1, (z1 - z0) / 60);
+        const x1 = -w * .32, x2 = -w * .1, x3 = w * .12, x4 = w * .33;
+        P.tube([x1, yf, zc + 4 * k], [x1, yf + 3.5, zc + 4 * k], .3, C.chrome, {seg: 5});
+        P.tube([x1, yf + 2.2, zc - 16 * k], [x1, yf + 2.2, zc + 6 * k], 1.2, C.wood, {seg: 8});
+        P.slab(rect(x1 - 5, yf + 1, x1 + 5, yf + 3.4), zc + 5 * k, zc + 9 * k, C.dark, .4);
+        P.slab(rrect(x2 - 1.1, yf + 1.5, x2 + 1.1, yf + 2.1, .4, 2), zc - 10 * k, zc + 7 * k, C.chrome, .2);
+        P.slab(rrect(x2 - 2.4, yf + 1.5, x2 + 2.4, yf + 2.1, 1, 2), zc + 6 * k, zc + 10 * k, C.chrome, .2);
+        P(rect(x3 - 8, yf, x3 + 8, yf + 3), zc + 2 * k, zc + 3 * k, C.dark);
+        [-5, 0, 5].forEach((dx, i) => {
+          P.tube([x3 + dx, yf + 1.5, zc + 3 * k], [x3 + dx, yf + 1.5, zc + 12 * k], 1.2, i === 1 ? C.toolYellow : C.toolRed, {seg: 8});
+          P.tube([x3 + dx, yf + 1.5, zc + 3 * k], [x3 + dx, yf + 1.5, zc - 7 * k], .3, C.chrome, {seg: 5});
+        });
+        P(rect(x4 - 9, yf, x4 + 9, yf + 6), zc - 2 * k, zc - 1 * k, C.dark);
+        [-5, 0, 5].forEach(dx => { P.lathe([[2, zc - k], [2, zc + 5 * k]], C.pLit, {cx: x4 + dx, cy: yf + 3, seg: 10}); P.lathe([[2.1, zc + 5 * k], [2.1, zc + 6 * k]], C.toolRed, {cx: x4 + dx, cy: yf + 3, seg: 10}); });
+      };
+      if (!stand) {   // on the wall: standoffs, the board, holes and tools
+        const e = elv(it, 100), yb = -h / 2 + 2.4;
+        for (const sx of [-1, 1]) for (const z of [e + 4, e + H - 4]) P(rect(sx * (w / 2 - 5) - 1.5, -h / 2, sx * (w / 2 - 5) + 1.5, yb), z - 1.5, z + 1.5, C.dark);
+        board(-w / 2, w / 2, yb, e, e + H, [1]); tools(yb + .6, e, e + H);
+        return;
+      }
+      const ux = w / 2 - 2.5, z0 = Math.min(30, H * .2), z1 = H - 6;
+      for (const sx of [-1, 1]) {
+        P(rect(sx * ux - 2.5, -h / 2, sx * ux + 2.5, h / 2), 5.5, 8.5, C.dark);
+        for (const sy of [-1, 1]) P.blob([sx * ux, sy * (h / 2 - 3), 2.8], [1.7, 2.6, 2.8], C.ink, {nu: 10, nv: 6, foot: ellipse(sx * ux, sy * (h / 2 - 3), 1.7, 2.6, 8)});
+        P(rect(sx * ux - 2, -2, sx * ux + 2, 2), 8.5, H, C.dark);
+      }
+      P(rect(-ux + 2, -1.5, ux - 2, 1.5), H - 3, H, C.dark);
+      if (z1 - z0 > 10) { board(-ux + 2, ux - 2, -.3, z0, z1, [1, -1]); tools(.3, z0, z1); }
+    },
+    custom(P, w, h, it) {   // your own object: a box, a rounded box or a cylinder, in its colour, at its height off the floor
+      const e = elv(it, 0), H = Math.max(1, hgt(it, 60)), col = /^#?[0-9a-f]{6}$/i.test(String(it.color || '')) ? hex(it.color) : C.wood;
+      const sh = it.shape === 'cyl' ? ellipse(0, 0, w / 2, h / 2, P.seg(36)) : it.shape === 'round' ? rrect(-w / 2, -h / 2, w / 2, h / 2, Math.min(w, h) * .18, P.cs + 1) : rect(-w / 2, -h / 2, w / 2, h / 2);
+      P.slab(sh, e, e + H, col, Math.min(it.shape === 'round' ? 3 : 1, H * .25), {rb: e > 0 ? Math.min(1, H * .2) : 0});
+    },
+    printer(P0, w, h, it) {
+      const b = +it.base || 0, P = zs(P0, hgt(it, b > 0 ? 24 : 113) / (b > 0 ? 24 : 113), b);
       if (b > 0) {   // on a desk, table or counter: a desktop printer with a paper feed at the back and a tray in front
         P.slab(rrect(-w / 2, -h / 2, w / 2, h / 2, 2, P.cs), b, b + 20, C.appliance, 1.5, {rb: .6});
         P.slab(rrect(-w / 2 + 1, -h / 2 + 1, w / 2 - 1, h / 2 - 6, 1.5, P.cs), b + 20, b + 23.5, C.steel, .8);
@@ -952,11 +1087,12 @@
     const defH = clamp(+model.defaultHeight || 250, 50, 2000);
     const solid = new Mesh(), glass = new Mesh(), lines = new Mesh(), shade = new Mesh(), trim = new Mesh(), labels = [];   // trim: door and window details, kept out of the extent
     let skipped = 0, minH = Infinity, maxH = 0;
-    const P0 = (pts, z0, z1, col, top) => { if (!prism(solid, pts, z0, z1, col, top)) skipped++; };
+    const P0 = (pts, z0, z1, col, top, pat) => { if (!prism(solid, pts, z0, z1, col, top, false, pat)) skipped++; };
     const num = (v, d) => (v === null || v === undefined || !isFinite(+v)) ? d : +v;
+    const wallCol = o => /^#?[0-9a-f]{6}$/i.test(String(o.color || '')) ? hex(o.color) : C.wall, wallPat = o => PATTERNS.indexOf(o.pattern) > 0 ? PATTERNS.indexOf(o.pattern) : 0;
     for (const w of model.walls || []) for (const part of w.parts || []) {
       const hh = clamp(num(part.h, defH), 50, 2000); minH = Math.min(minH, hh); maxH = Math.max(maxH, hh);
-      P0(part.poly, 0, hh, C.wall, C.wallTop);
+      P0(part.poly, 0, hh, wallCol(w), C.wallTop, wallPat(w));
       softShadow(shade, part.poly, 15, .13, .95, false);   // a little darkness on the floor along the foot of each wall
     }
     for (const op of model.openings || []) {
@@ -967,8 +1103,8 @@
       const box = (map, x0, y0, x1, y1, z0, z1, col, mesh) => { if (!prism(mesh || trim, rect(x0, y0, x1, y1).map(map), z0, z1, col)) skipped++; };
       if (op.type === 'window') {
         const sill = clamp(num(op.sill, 90), 0, wallH), top = clamp(num(op.head, sill + 120), sill, wallH);
-        if (sill > .5) { P0(q, 0, sill, C.wall, C.sill); softShadow(shade, q, 15, .13, .95, false); }
-        if (top < wallH - .5) P0(q, top, wallH, C.wall, C.wallTop);
+        if (sill > .5) { P0(q, 0, sill, wallCol(op), C.sill, wallPat(op)); softShadow(shade, q, 15, .13, .95, false); }
+        if (top < wallH - .5) P0(q, top, wallH, wallCol(op), C.wallTop, wallPat(op));
         if (top - sill > .5) {   // glass in a frame, a mullion on wide windows, and a sill board on each face
           const W = op.width / 2 - 1.5, a = [c.x - u.x * W, sill, c.y - u.y * W], b = [c.x + u.x * W, sill, c.y + u.y * W];
           glass.quad(a, b, [b[0], top, b[2]], [a[0], top, a[2]], [n.x, 0, n.y], C.glass);
@@ -982,7 +1118,7 @@
         }
       } else {
         const top = clamp(num(op.head, Math.min(210, wallH * .86)), 10, wallH);   // head height of doors and openings
-        if (top < wallH - .5) P0(q, top, wallH, C.wall, C.wallTop);
+        if (top < wallH - .5) P0(q, top, wallH, wallCol(op), C.wallTop, wallPat(op));
         const W = op.width, map = at(op.hinge ? -1 : 1, op.swing ? -1 : 1);
         const leaf = (x0, y0, x1, y1, col, mesh) => box(map, x0, y0, x1, y1, 1, top - 1, col, mesh);
         const lever = (xa, xb, y) => {   // a rose and a lever on both faces of a leaf (faces at x = xa and xb), pointing to the hinge
@@ -1025,7 +1161,7 @@
     for (const it of model.items || []) {
       const f = ITEM[it.type];
       if (!f || !(it.w > 0 && it.h > 0 && isFinite(it.x) && isFinite(it.y))) { skipped++; continue; }
-      if (!o.furniture && (it.cat === 2 || it.cat === 3 || it.cat === 5)) continue;
+      if (!o.furniture && (it.cat === 2 || it.cat === 3 || it.cat === 5 || it.cat === 6)) continue;   // kitchen and bath, furniture, office, custom objects
       if (o.people === false && it.cat === 4) continue;
       const r = (+it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), fl = it.flip ? -1 : 1;
       const xf = p => ({x: it.x + p.x * fl * cs - p.y * sn, y: it.y + p.x * fl * sn + p.y * cs});
@@ -1072,12 +1208,29 @@
 
   /* light: a key light from above, a weak fill from the other side so faces turned away still differ,
    * sky light on whatever faces up, and a little darkening low on upright faces, where they meet the floor */
-  const VS = 'attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;uniform mat4 uM;varying vec3 vN;varying vec4 vC;varying float vY;' +
-    'void main(){vN=aN;vC=aC;vY=aP.y;gl_Position=uM*vec4(aP,1.0);}';
-  const FS = 'precision mediump float;varying vec3 vN;varying vec4 vC;varying float vY;uniform vec3 uL;uniform float uFlat;uniform float uA;' +
+  /* wall patterns: the pattern number rides in the length of a wall face's normal (1 + n); the fragment shader works out
+   * where on the wall it is (along the wall, and up) and draws bricks, boards or tiles there. Lines are smoothed by how big
+   * a pixel is, and fade to the average colour far away, so they don't shimmer. Without the GPU feature for that, walls are plain. */
+  const PATTERNS = ['plain', 'brick', 'block', 'wood', 'shiplap', 'tiles', 'stripes'];
+  const VS = 'attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;uniform mat4 uM;varying vec3 vN;varying vec4 vC;varying vec3 vW;varying float vPat;' +
+    'void main(){float l=length(aN);vPat=floor(l+0.5)-1.0;vN=aN/max(l,1e-4);vC=aC;vW=aP;gl_Position=uM*vec4(aP,1.0);}';
+  const PAT_GLSL = 'float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
+    'float lns(float x,float per,float wid,float fw){float d=abs(fract(x/per+0.5)-0.5)*per;float m=1.0-smoothstep(wid*0.5-fw,wid*0.5+fw,d);return mix(m,wid/per,smoothstep(per*0.18,per*0.45,fw));}' +
+    'vec3 finish(vec3 c,vec3 n){if(vPat<0.5||abs(n.y)>0.5)return c;vec2 t=normalize(vec2(-n.z,n.x));float u=dot(vW.xz,t),v=vW.y;' +
+    'float fu=fwidth(u),fv=fwidth(v),far=smoothstep(1.5,5.0,max(fu,fv));' +
+    'if(vPat<1.5){float r=floor(v/7.5),x=u+mod(r,2.0)*11.5;float m=max(lns(v,7.5,1.0,fv),lns(x,23.0,1.0,fu));float k=(hsh(vec2(r,floor(x/23.0)))-0.5)*0.16*(1.0-far);return mix(c*(1.0+k),mix(c,vec3(0.86,0.85,0.82),0.6),m);}' +
+    'if(vPat<2.5){float r=floor(v/20.0),x=u+mod(r,2.0)*20.0;float m=max(lns(v,20.0,1.0,fv),lns(x,40.0,1.0,fu));float k=(hsh(vec2(r,floor(x/40.0)))-0.5)*0.08*(1.0-far);return mix(c*(1.0+k),c*0.8,m);}' +
+    'if(vPat<3.5){float b=floor(u/14.0);float k=(hsh(vec2(b,3.0))-0.5)*0.16*(1.0-far);return mix(c*(1.0+k),c*0.62,lns(u,14.0,0.5,fu));}' +
+    'if(vPat<4.5){float b=floor(v/15.0);float k=(hsh(vec2(b,7.0))-0.5)*0.08*(1.0-far);return mix(c*(1.0+k),c*0.62,lns(v,15.0,0.7,fv));}' +
+    'if(vPat<5.5){float m=max(lns(u,15.0,0.5,fu),lns(v,15.0,0.5,fv));return mix(c,mix(c,vec3(0.95),0.7),m);}' +
+    'float s=smoothstep(-fu,fu,abs(fract(u/20.0)-0.5)*20.0-5.0);return mix(c,c*0.9,mix(s,0.5,far));}';
+  const makeFS = pat => (pat ? '#extension GL_OES_standard_derivatives : enable\n' : '') +
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
+    'varying vec3 vN;varying vec4 vC;varying vec3 vW;varying float vPat;uniform vec3 uL;uniform float uFlat;uniform float uA;' +
+    (pat ? PAT_GLSL : 'vec3 finish(vec3 c,vec3 n){return c;}') +
     'void main(){vec3 n=normalize(vN);float d=max(dot(n,uL),0.0);float f=max(dot(n,vec3(-0.55,0.25,-0.8)),0.0);' +
-    'float ao=1.0-0.14*(1.0-smoothstep(0.0,28.0,vY))*(1.0-abs(n.y));' +
-    'float lit=min(1.0,0.57+0.32*d+0.07*f+0.11*(0.5+0.5*n.y)+uA)*ao;gl_FragColor=vec4(vC.rgb*mix(lit,1.0,uFlat),vC.a);}';
+    'float ao=1.0-0.14*(1.0-smoothstep(0.0,28.0,vW.y))*(1.0-abs(n.y));' +
+    'float lit=min(1.0,0.57+0.32*d+0.07*f+0.11*(0.5+0.5*n.y)+uA)*ao;gl_FragColor=vec4(finish(vC.rgb,n)*mix(lit,1.0,uFlat),vC.a);}';
   const LIGHT = (() => { const v = [0.38, 0.86, 0.34], l = Math.hypot(...v); return v.map(x => x / l); })();
   const FOV = 45 * Math.PI / 180;
   const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -1095,7 +1248,7 @@
     if (!gl) { canvas.remove(); labelBox.remove(); spot.remove(); const err = new Error('WebGL is not available in this browser.'); err.code = 'nowebgl'; throw err; }
     counters.created++; counters.contextsCreated++;
 
-    let prog = null, loc = null, bufs = {}, scene = null, cam = null, destroyed = false, failed = false, lost = false, raf = 0;
+    let prog = null, loc = null, bufs = {}, scene = null, cam = null, destroyed = false, failed = false, lost = false, raf = 0, patterns = false;   // patterns: the GPU can draw wall patterns
     let labelEls = [], fitted = false, cssW = 0, cssH = 0, lastMVP = null, lastView = null;
     const ptrs = new Map(); let mode = null, pinch0 = null, press = null, lastTap = null, gesture = null;
     /* two ways to look: the overview orbits a point ('orbit'); walking puts your eyes 1.6 m above the floor ('walk') */
@@ -1113,7 +1266,10 @@
       return s;
     }
     function initGL() {
-      const vs = shader(gl.VERTEX_SHADER, VS), fs = shader(gl.FRAGMENT_SHADER, FS);
+      let fs = null; patterns = false;
+      if (gl.getExtension('OES_standard_derivatives')) { try { fs = shader(gl.FRAGMENT_SHADER, makeFS(true)); patterns = true; } catch (e) { fs = null; } }
+      if (!fs) fs = shader(gl.FRAGMENT_SHADER, makeFS(false));
+      const vs = shader(gl.VERTEX_SHADER, VS);
       prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
       gl.deleteShader(vs); gl.deleteShader(fs);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('3D program failed: ' + gl.getProgramInfoLog(prog));
@@ -1576,7 +1732,7 @@
       get destroyed() { return destroyed; },
       /* for tests and troubleshooting */
       stats() {
-        return {triangles: scene.solid.count / 3, glassTriangles: scene.glass.count / 3, shadeTriangles: scene.shade.count / 3, gridLines: scene.lines.count / 2, labels: scene.labels.length,
+        return {patterns, triangles: scene.solid.count / 3, glassTriangles: scene.glass.count / 3, shadeTriangles: scene.shade.count / 3, gridLines: scene.lines.count / 2, labels: scene.labels.length,
           skipped: scene.skipped, nonFinite: scene.nonFinite, empty: scene.empty, wallHeight: scene.H, heights: {min: scene.minH, max: scene.H}, box: Object.assign({}, scene.box),
           buildMs: Math.round(scene.buildMs * 10) / 10, canvas: [canvas.width, canvas.height], lost, mode: nav, blockers: blockers.length, busy: !!(tween || fly || keys.size)};
       },
