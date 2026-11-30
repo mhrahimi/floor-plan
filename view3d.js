@@ -1,4 +1,4 @@
-/* Floor Planner: experimental 3D preview.
+/* Floor Planner: the 3D view.
  *
  * index.html loads this file only when someone opens the 3D view, so the plan editor never
  * depends on it. It receives a plain copy of the drawing (see model3D() in index.html), never
@@ -7,13 +7,16 @@
  * host closes the view; the editor keeps working.
  *
  * window.FP3D = { api, create(host, model, options) -> controller, swatch(finish, {w, h}) -> Promise of a JPEG data URL, counters }
+ * controller.render(opts) makes a photo-like picture of the current view: the GPU draws what each pixel shows (colour, which
+ * way it faces, how far away it is, window glass), and workers trace the light (sun, sky through the windows, room lights,
+ * light bouncing between surfaces) for those pixels, pass after pass, then clean up the noise. See render() below.
  * Plan coordinates are centimetres with y pointing down the screen. In 3D, x stays x,
  * height is y, and the plan's y becomes z. Heights come from the drawing: each wall part has its own
  * height (the ceiling of the room it borders), doors carry their head height, windows their sill and head.
  */
 (function () {
   'use strict';
-  const API = 9;
+  const API = 13;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -35,7 +38,12 @@
     frame: hex('5d646c'), casing: hex('fbfaf7'), beanbag: hex('c49e55'), seam: hex('a8843f'), woodMid: hex('c0a684'), boxLid: hex('d3cbbe'),
     riser: hex('e2ddd4'), tread: hex('b99b75'), rail: hex('5a5048'), keys: hex('e4e6e8'), screen: hex('23272c'),
     pBody: hex('2f3337'), pTrim: hex('464b51'), pPlate: hex('8a7a54'), pLit: hex('aebfce'), alu: hex('c4c9ce'), m5base: hex('33373c'), printed: hex('e2863c'),
+    ceiling: hex('f4f3ef'), renderGround: hex('a19e94'),
+    chestRed: hex('b3352c'), cabGrey: hex('8f969c'), cabDoor: hex('9aa1a7'), machine: hex('6b787e'), machineLight: hex('7c898f'), machineDark: hex('454e53'),
+    castIron: hex('3e5f78'), mini: hex('35393e'), bottle: hex('9fcbe8'), hot: hex('c9473d'), cold: hex('3f78b5'), ceramic: hex('eeeae2'), vase2: hex('b79a7e'),
+    twig: hex('5a4a3a'), decorBall: hex('d8cdb8'),
     peg: hex('ecebe6'), hole: hex('5c6168'), pot: hex('b8714f'), leaf: hex('6f8f5e'), toolRed: hex('c94b3c'), toolYellow: hex('e0b040'),
+    planter: hex('e6e2d9'), soil: hex('4a3b2f'), stem: hex('6f6a44'), leaves: [hex('5e8250'), hex('4a6e40'), hex('76985f'), hex('557a49')],
   };
   const BOOKS = ['8c4a3c', '3f5d7a', 'c9a227', '5b7a52', 'e7e1d2', '6d4f7a', 'b86b3f', '2f3b45'].map(hex);   // book spines
   const floorColor = c => { const v = hex(c); return v[0] > .99 && v[1] > .99 && v[2] > .99 ? hex('f8f7f3') : v; };
@@ -431,7 +439,7 @@
     P.noPad = () => { ctx.pad = false; };
     return P;
   }
-  const ROUND = {rtable: 1, spiral: 1, beanbag: 1};
+  const ROUND = {rtable: 1, spiral: 1, beanbag: 1, plant: 1};
   /* after an object is built: contact shadows where it meets its floor, and a faint pad under it */
   function finishItem(ctx, it) {
     const z = ctx.base > 0 ? ctx.base + .3 : .95;
@@ -445,6 +453,29 @@
     const pts = ctx.pad ? ctx.pad.pts : ROUND[it.type] || (it.type === 'custom' && it.shape === 'cyl') ? ellipse(0, 0, w * .45, h * .45, 20) : rrect(-w * .46, -h * .46, w * .46, h * .46, Math.min(w, h) * .12, 3);
     softShadow(ctx.shade, pts.map(ctx.xf), clamp(Math.min(w, h) * .12, 6, 18), ctx.pad ? ctx.pad.alpha : .11, z - .05, true, ctx.q);
   }
+
+  /* ---------- desks and tables, with chairs or without: where the top sits in the footprint (index.html has the same) ---------- */
+  const OVAL_N = 2.6, OVAL_OUT = (w, h) => Math.min(30, Math.min(w, h) * .17);
+  const ldeskArms = (w, h) => ({dm: clamp(h * .375, Math.min(30, h * .5), Math.min(80, h * .8)), rw: clamp(w * .375, Math.min(30, w * .5), Math.min(80, w * .8))});
+  function tableRect(t, w, h, on) {
+    if (!on) return {x0: -w / 2, y0: -h / 2, x1: w / 2, y1: h / 2};
+    if (t === 'table') { const ty = Math.min(42, h * .28) * .55; return {x0: -w / 2, y0: -h / 2 + ty, x1: w / 2, y1: h / 2 - ty}; }
+    if (t === 'rtable') { const R0 = Math.min(w, h) / 2, rt = R0 - Math.min(40, R0 * .42) * .55; return {x0: -rt, y0: -rt, x1: rt, y1: rt}; }
+    if (t === 'desk') return {x0: -w / 2, y0: -h / 2, x1: w / 2, y1: -h / 2 + h * .64};
+    if (t === 'oval') { const o = OVAL_OUT(w, h); return {x0: -w / 2 + o, y0: -h / 2 + o, x1: w / 2 - o, y1: h / 2 - o}; }
+    return {x0: -w / 2, y0: -h / 2, x1: w / 2, y1: h / 2};
+  }
+  function ovalPts(a, b, n) { const out = []; for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); out.push({x: a * Math.sign(c) * Math.pow(Math.abs(c), 2 / OVAL_N), y: b * Math.sign(s) * Math.pow(Math.abs(s), 2 / OVAL_N)}); } return out; }
+  const ovalEdge = (a, b, x) => b * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / a), OVAL_N)), 1 / OVAL_N);
+  function ovalChairs(w, h) {   // facing the table = toward -y before turning, as in the plan
+    const r = tableRect('oval', w, h, true), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2, o = OVAL_OUT(w, h), cd = clamp(o + 20, 26, 52), cw = clamp(cd * .95, 26, 50), out = [];
+    if (!(a > 5 && b > 5)) return out;
+    const run = 2 * a * .72, n = Math.max(1, Math.round(run / 68)), sp = n > 1 ? Math.min(72, run / (n - 1)) : 0;
+    for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * sp, y = ovalEdge(a, b, x) + o - cd / 2; out.push({x, y, deg: 0, cw, cd}, {x, y: -y, deg: 180, cw, cd}); }
+    if (2 * b > cw * 1.15) out.push({x: a + o - cd / 2, y: 0, deg: 270, cw, cd}, {x: -(a + o - cd / 2), y: 0, deg: 90, cw, cd});
+    return out;
+  }
+  function ldeskChair(w, h) { const {dm, rw} = ldeskArms(w, h), cd = clamp(Math.min(w - rw, h - dm) * .5, 26, 48), k = cd * .36; return {x: w / 2 - rw - k, y: -h / 2 + dm + k, cw: cd, cd}; }
 
   /* ---------- shared pieces ---------- */
   const hgt = (it, d) => +it.zH > 0 ? +it.zH : d;   // the height set in the editor, else a typical one
@@ -811,9 +842,49 @@
       P.surf(at, 36, 22, C.beanbag, [0, 0, Hb * .35], ellipse(0, 0, rx * .82, ry * .82, 18));
       if (P.fine) { const n = 48, seam = []; for (let i = 0; i <= n; i++) seam.push(at(i / n, .5, .004)); P.path(seam, .55, C.seam, {seg: 6, side: [0, 0, 1]}); }
     },
+    plant(P, w, h, it) {   // a leafy floor plant: a stone planter with soil, three stems, broad leaves turned up and out, cupped a little, drooping at the tips
+      const H = Math.max(20, hgt(it, 120)), R = Math.min(w, h) / 2, sx = w / 2 / R, sy = h / 2 / R, Q = P.map(p => ({x: p.x * sx, y: p.y * sy}));
+      const rp = clamp(R * .5, 6, 28), hp = clamp(H * .27, 8, 45), lip = Math.min(1.6, rp * .1), soil = hp - 2.4;
+      P.lathe([[rp * .74, 0], [rp * .76, .8], [rp * .97, hp - 2.2], [rp, hp - 1.2], [rp, hp], [rp - lip, hp], [rp - lip, soil]], C.planter, {seg: 28, topCol: C.soil});
+      const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+      const nS = 3, nL = P.fine ? 15 : 8, Lmax = clamp(R * .78, 7, 40), stems = [], leaves = [];
+      for (let i = 0; i < nS; i++) {
+        const a0 = i * 2 * Math.PI / nS + .5, top = H * (.9 - .1 * i), reach = R * (.15 + .1 * i), r0 = rp * .2;
+        const stem = s => {   // a point up stem i, s from the soil (0) to its top (1): leaning out, with a gentle bow
+          const r = r0 + (reach - r0) * Math.pow(s, 1.3), a = a0 + .25 * Math.sin(s * 2.2 + i);
+          return [Math.cos(a) * r, Math.sin(a) * r, soil + (top - soil) * s];
+        };
+        const pts = []; for (let k = 0; k <= 8; k++) pts.push(stem(k / 8));
+        stems.push(pts);
+        for (let j = 0; j < nL; j++) {   // leaves on the upper part of the stem, turning round it, smaller and more upright toward the top
+          const s = .28 + .72 * j / (nL - 1), B = stem(s), phi = a0 + j * 2.4 + hash(i, j) * .6, el = .18 + .85 * s * s + .15 * hash(j, i + 7);
+          const L = Math.min(Lmax * (1 - .4 * s * s) * (.82 + .3 * hash(j, i)), Math.max(5, (R - Math.hypot(B[0], B[1])) / Math.cos(Math.min(el, 1.2)) * .98));
+          const W = L * .6, roll = (hash(i + 3, j) - .5) * 1.1;   // each leaf turned a little about its midrib
+          const d = [Math.cos(phi) * Math.cos(el), Math.sin(phi) * Math.cos(el), Math.sin(el)], l0 = [-Math.sin(phi), Math.cos(phi), 0];
+          const n0 = [d[1] * l0[2] - d[2] * l0[1], d[2] * l0[0] - d[0] * l0[2], d[0] * l0[1] - d[1] * l0[0]], cr = Math.cos(roll), sr = Math.sin(roll);
+          const l = l0.map((v, k) => v * cr + n0[k] * sr), nrm = n0.map((v, k) => v * cr - l0[k] * sr);
+          const half = s2 => W / 2 * Math.pow(Math.sin(Math.PI * Math.pow(s2, .8)), .85);   // broadest past the middle, like a fiddle-leaf fig
+          const at = (u, v) => {
+            const g = (1 - Math.cos(2 * Math.PI * u)) / 2, side = Math.sin(2 * Math.PI * u) >= 0 ? 1 : -1, lat = side * half(g) * (1 - v), al = 2 + g * L;
+            const up = .12 * W * Math.pow(lat / (W / 2), 2) - .28 * L * g * g * Math.cos(el);   // edges curl up; the tip droops, more on flatter leaves
+            return [B[0] + d[0] * al + l[0] * lat + nrm[0] * up, B[1] + d[1] * al + l[1] * lat + nrm[1] * up, B[2] + d[2] * al + l[2] * lat + nrm[2] * up];
+          };
+          leaves.push({B, d, nrm, at, col: C.leaves[(i * 5 + j) % C.leaves.length]});
+        }
+      }
+      let zt = 0;   // the highest point of the leaves: everything above the soil is scaled so it ends at the plant's height
+      for (const s of stems) zt = Math.max(zt, s[s.length - 1][2]);
+      for (const f of leaves) for (let a = 0; a < 14; a++) for (let b = 0; b < 3; b++) zt = Math.max(zt, f.at(a / 14, b / 3)[2]);
+      const k = zt > H ? (H - soil) / (zt - soil) : 1, G = Q.zmap(z => soil + (z - soil) * k);
+      for (const pts of stems) G.path(pts, clamp(H / 230, .35, .9), C.stem, {seg: 6});
+      for (const {B, d, nrm, at, col} of leaves) {
+        if (P.fine) G.path([B, [B[0] + d[0] * 2.2, B[1] + d[1] * 2.2, B[2] + d[2] * 2.2]], clamp(H / 400, .2, .5), C.stem, {seg: 4});   // the leaf stalk
+        G.surf(at, 14, 3, col, [B[0] - nrm[0] * 30, B[1] - nrm[1] * 30, B[2] - nrm[2] * 30]);
+      }
+    },
     table(P, w, h, it) {   // a top on tapered legs with an apron, and chairs along both long sides
-      const T = Math.max(12, hgt(it, 76)), c = Math.min(42, h * .28), ty = c * .55, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8), cd = Math.max(c, 30);
-      for (let i = 0; i < n; i++) {
+      const on = it.chairs !== false, T = Math.max(12, hgt(it, 76)), c = Math.min(42, h * .28), ty = on ? c * .55 : 0, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8), cd = Math.max(c, 30);
+      if (on) for (let i = 0; i < n; i++) {
         const cx = -w / 2 + (i + .5) * w / n;
         diningChair(P.child(cx, -h / 2 + cd / 2, 0), cw, cd); diningChair(P.child(cx, h / 2 - cd / 2, 180), cw, cd);
       }
@@ -823,13 +894,13 @@
       for (const x of [-w / 2 + 5.5, w / 2 - 5.5]) for (const y of [y0 + 5.5, y1 - 5.5]) sqLeg(P, x, y, 3.6, 5.5, T - 3, C.woodDark);
     },
     rtable(P, w, h, it) {   // a round top on a pedestal, chairs around it
-      const T = Math.max(12, hgt(it, 76)), kz = (T - 3) / 73, R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = R0 - c * .55, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7), cd = Math.max(c, 30);
-      for (let i = 0; i < n; i++) diningChair(P.child(0, 0, i * 360 / n).child(0, -R0 + cd / 2, 0), cw, cd);
+      const on = it.chairs !== false, T = Math.max(12, hgt(it, 76)), kz = (T - 3) / 73, R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = on ? R0 - c * .55 : R0, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7), cd = Math.max(c, 30);
+      if (on) for (let i = 0; i < n; i++) diningChair(P.child(0, 0, i * 360 / n).child(0, -R0 + cd / 2, 0), cw, cd);
       P.slab(ellipse(0, 0, rt, rt, P.seg(40)), T - 3, T, C.wood, .8, {rb: .5});
       zs(P, kz).lathe([[rt * .42, 0], [rt * .42, 2], [rt * .38, 3.2], [9, 4.5], [5.5, 10], [4.5, 62], [6.5, 69], [rt * .3, 72.2], [rt * .3, 73]], C.woodDark, {seg: 24});
     },
     desk(P, w, h, it) {   // a top on a steel frame, a monitor and keyboard, and an office chair pulled up to it
-      const dh = h * .64, y0 = -h / 2, y1 = -h / 2 + dh, top = Math.max(15, hgt(it, 76)), cw = Math.min(46, w * .4), ch = Math.min(44, h * .42), cy0 = -h / 2 + dh - ch * .35;
+      const on = it.chairs !== false, dh = on ? h * .64 : h, y0 = -h / 2, y1 = -h / 2 + dh, top = Math.max(15, hgt(it, 76)), cw = Math.min(46, w * .4), ch = Math.min(44, h * .42), cy0 = -h / 2 + dh - ch * .35;
       P.slab(rrect(-w / 2, y0, w / 2, y1, 1.5, P.cs), top - 2.5, top, C.wood, .8, {rb: .4});
       const lx = w / 2 - 4.5;
       for (const s of [-1, 1]) {
@@ -845,7 +916,7 @@
         P.slab(rrect(-21, y1 - 22, 21, y1 - 8, 1.2, P.cs), top, top + 1.6, C.keys, .5, {rb: .3});
         if (w > 90) P.blob([28, y1 - 14, top], [3, 5, 1.8], C.keys, {floor: top, nu: 12, nv: 6});
       }
-      officeChair(P.child(0, cy0 + ch / 2, 180), cw, ch);
+      if (on) officeChair(P.child(0, cy0 + ch / 2, 180), cw, ch);
     },
     wardrobe(P0, w, h, it) {   // carcass on a plinth, doors with shadow gaps and long bar handles
       const P = zs(P0, hgt(it, 200) / 200), H = 200, fy = h / 2, back = fy - 2, plinth = 8, n = w > 150 ? 3 : w > 70 ? 2 : 1, dw = w / n, g = .3;
@@ -1052,6 +1123,149 @@
       P(rect(-ux + 2, -1.5, ux - 2, 1.5), H - 3, H, C.dark);
       if (z1 - z0 > 10) { board(-ux + 2, ux - 2, -.3, z0, z1, [1, -1]); tools(.3, z0, z1); }
     },
+    oval(P, w, h, it) {   // an oval top on two panel pedestals joined by a beam; office chairs round it
+      const on = it.chairs !== false, T = Math.max(12, hgt(it, 74)), r = tableRect('oval', w, h, on), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2;
+      if (on) for (const c of ovalChairs(w, h)) officeChair(P.child(c.x, c.y, (c.deg + 180) % 360), c.cw, c.cd);
+      if (!(a > 2 && b > 2)) return;
+      P.slab(ovalPts(a, b, P.seg(64)), T - 3.5, T, C.wood, .9, {rb: .5});
+      const px = a * .52, d = Math.max(4, b * .6), th = clamp(a * .05, 3, 7);
+      for (const s of [-1, 1]) {
+        P.slab(rrect(s * px - th / 2, -d, s * px + th / 2, d, Math.min(1.5, th / 3), P.cs), 2, T - 3.5, C.woodDark, .5);
+        P.slab(rrect(s * px - th * 1.6, -d - 4, s * px + th * 1.6, d + 4, 2, P.cs), 0, 2, C.dark, .6);
+      }
+      P(rect(-px, -1.2, px, 1.2), T - 14, T - 3.5, C.woodDark);
+    },
+    ldesk(P, w, h, it) {   // a corner desk: a long top across the back, a return down the right side, steel legs, a monitor in the corner and a chair facing it
+      const on = it.chairs !== false, top = Math.max(15, hgt(it, 76)), {dm, rw} = ldeskArms(w, h), zt = top - 2.5;
+      const L = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [w / 2 - rw, h / 2], [w / 2 - rw, -h / 2 + dm], [-w / 2, -h / 2 + dm]].map(([x, y]) => ({x, y}));
+      P.slab(L, zt, top, C.wood, .6, {rb: .4});
+      for (const [x, y] of [[-w / 2 + 4, -h / 2 + 4], [-w / 2 + 4, -h / 2 + dm - 4], [w / 2 - 4, -h / 2 + 4], [w / 2 - 4, h / 2 - 4], [w / 2 - rw + 4, h / 2 - 4]]) P.slab(rect(x - 2.2, y - 2.2, x + 2.2, y + 2.2), 0, zt, C.dark, .3);
+      if (zt > 40) { P(rect(-w / 2 + 6.5, -h / 2 + 3, w / 2 - 6.5, -h / 2 + 4.5), zt - 34, zt, C.dark); P(rect(w / 2 - 4.5, -h / 2 + 6.5, w / 2 - 3, h / 2 - 6.5), zt - 34, zt, C.dark); }   // modesty panels
+      const M = P.child(w / 2 - rw * .5, -h / 2 + dm * .5, 45), mw = clamp(Math.min(rw, dm) * .95, 30, 62), mh = mw * .5625;
+      M.slab(rrect(-10, -7, 10, 7, 3, P.cs), top, top + 1.2, C.dark, .5);
+      M.slab(rect(-2.4, -1.2, 2.4, 1.2), top + 1.2, top + 24, C.dark, .4);
+      M.slab(rrect(-mw / 2, 1.2, mw / 2, 3.4, .8, P.cs), top + 12, top + 12 + mh, C.screen, .6, {rb: .6, lean: -1});
+      if (Math.min(rw, dm) > 50) M.slab(rrect(-21, 16, 21, 30, 1.2, P.cs), top, top + 1.6, C.keys, .5, {rb: .3});
+      if (on) { const k = ldeskChair(w, h); officeChair(P.child(k.x, k.y, 225), k.cw, k.cd); }
+    },
+    console(P, w, h, it) {   // a slim top on four slender legs, aprons front and back, and a shelf low down
+      const T = Math.max(20, hgt(it, 80)), t = Math.min(3, T * .1);
+      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), T - t, T, C.woodDark, .6, {rb: .4});
+      for (const x of [-w / 2 + 2.5, w / 2 - 2.5]) for (const y of [-h / 2 + 2.5, h / 2 - 2.5]) sqLeg(P, x, y, 2, 3, T - t, C.ink);
+      for (const y of [h / 2 - 3.2, -h / 2 + 1.8]) P(rect(-w / 2 + 4, y, w / 2 - 4, y + 1.4), Math.max(1, T - t - 8), T - t, C.ink);
+      if (T > 45) P.slab(rect(-w / 2 + 3.5, -h / 2 + 3.5, w / 2 - 3.5, h / 2 - 3.5), 14, 16, C.woodDark, .4);
+    },
+    decor(P0, w, h, it) {   // a few quiet pieces on whatever is under them: two vases and a branch, books and a ball, or a bowl of three
+      const b = +it.base || 0, st = it.style === 'books' || it.style === 'bowl' ? it.style : 'vases', N = {vases: 45, books: 20, bowl: 12}[st];
+      const P = zs(P0.zmap(z => z + b), hgt(it, N) / N), m = Math.min(w, h);
+      if (st === 'vases') {
+        const r1 = Math.min(h * .4, w * .2), x1 = -w * .2, Hv = 28, r2 = Math.min(h * .3, w * .14), x2 = w * .24, y2 = h * .05;
+        P.lathe([[r1 * .62, 0], [r1 * .9, Hv * .18], [r1, Hv * .42], [r1 * .78, Hv * .7], [r1 * .4, Hv * .88], [r1 * .36, Hv * .97], [r1 * .42, Hv]], C.ceramic, {seg: 20, cx: x1});
+        P.lathe([[r2 * .7, 0], [r2, 5], [r2 * 1.02, 9], [r2 * .7, 13.5], [r2 * .5, 15]], C.vase2, {seg: 18, cx: x2, cy: y2});
+        P.path([[x1, 0, Hv - 6], [x1 + 1, -.5, Hv + 4], [x1 + 3.5, -1.5, 36], [x1 + 4.5, -2, 45]], .3, C.twig, {seg: 5});
+        P.path([[x1 + 1.5, -.7, Hv + 7], [x1 - 3.5, .5, 37], [x1 - 6, 1.5, 41]], .22, C.twig, {seg: 4});
+        P.path([[x1 + 2.8, -1.2, 33], [x1 + 8, -2, 38]], .2, C.twig, {seg: 4});
+        if (P.fine) for (const [x, y, z] of [[x1 + 4.5, -2, 45], [x1 - 6, 1.5, 41], [x1 + 8, -2, 38], [x1 + 2.2, -1, 40], [x1 - 2.4, .4, 35.5]]) P.blob([x, y, z], [1.3, .7, .9], C.leaf, {nu: 8, nv: 4});
+      } else if (st === 'books') {
+        const bw = w * .6, bd = h * .8, x0 = -w * .16;
+        [[0, 3.4, 1, 4, 0], [3.4, 2.8, .92, 7, 4], [6.2, 2.4, .86, 2, -3]].forEach(([z0, th, k, c, ang]) => P.child(x0, 0, ang).slab(rect(-bw / 2 * k, -bd / 2 * k, bw / 2 * k, bd / 2 * k), z0, z0 + th, BOOKS[c], .3));
+        const rb = Math.min(h * .22, w * .1, 5); P.blob([x0, 0, 8.6 + rb], [rb, rb, rb], C.decorBall, {nu: 16, nv: 8});
+        const rv = Math.min(h * .2, w * .1); P.lathe([[rv * .8, 0], [rv, 3], [rv * .95, 12], [rv * .55, 17], [rv * .5, 20]], C.ceramic, {seg: 16, cx: w * .3});
+      } else {
+        const a = w * .44, bb = h * .44, k = m / 22;
+        P.lathe([[.62, 0], [.7, .3], [.9, 3], [1, 5.5], [.97, 6]].map(([q, z]) => [q * a, z]), C.ceramic, {seg: 28, ry: bb / a});
+        P.disc(0, 0, a * .72, 1.2, C.vase2, bb * .72);
+        [[-w * .12, -h * .06, 5.4], [w * .11, -h * .08, 4.6], [0, h * .13, 4]].forEach(([x, y, r]) => { r *= k; P.blob([x, y, 1.2 + r], [r, r, r], C.decorBall, {nu: 14, nv: 7}); });
+      }
+    },
+    minifridge(P, w, h, it) {   // a compact fridge in black: the door with a long grip on the right, a vent grille at the foot, four small feet
+      const H = Math.max(20, hgt(it, 85)), fy = h / 2, b0 = 1.6;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) P(ellipse(sx * (w / 2 - 4), sy * (h / 2 - 5), 1.6, 1.6, 8), 0, b0, C.ink);
+      P.slab(rrect(-w / 2, -h / 2, w / 2, fy - 3.4, 1, P.cs), b0, H, C.mini, .8, {rb: .6});
+      P.slab(rrect(-w / 2 + .2, fy - 3.4, w / 2 - .2, fy, 1, P.cs), b0 + 5, H - .3, C.mini, .8, {rb: .5});
+      P.slab(rrect(w / 2 - 4.2, fy, w / 2 - 2.4, fy + 1.8, .6, P.cs), H * .5, H - 6, C.handle, .5);
+      if (P.fine) for (let i = 0; i < 3; i++) P(rect(-w / 2 + 4, fy - 3.4, w / 2 - 4, fy - 3.1), b0 + 1 + i * 1.2, b0 + 1.6 + i * 1.2, C.ink);
+    },
+    cooler(P0, w, h, it) {   // a water cooler: a white cabinet, hot and cold taps over a drip tray, a blue bottle upside down on top
+      const H = Math.max(40, hgt(it, 140)), P = zs(P0, H / 140), fy = h / 2, rb = Math.min(w, h) * .43;
+      P.slab(rrect(-w / 2, -h / 2, w / 2, fy, 2.5, P.cs), 0, 96, C.appliance, 1, {rb: .8});
+      P.slab(rrect(-w / 2 + 1.5, -h / 2 + 1.5, w / 2 - 1.5, fy - 1.5, 2, P.cs), 96, 99, C.steel, .6);
+      P(rect(-w * .34, fy - .3, w * .34, fy + .2), 64, 88, C.pTrim);
+      for (const [x, col] of [[-w * .18, C.hot], [w * .18, C.cold]]) { P.slab(rrect(x - 2.2, fy, x + 2.2, fy + 3.4, .8, P.cs), 78, 83, col, .6); P.tube([x, fy + 2, 78], [x, fy + 2, 75.5], .5, C.chrome, {seg: 6}); }
+      P.slab(rect(-w * .32, fy - 1, w * .32, fy + 5), 64, 66.5, C.dark, .5);
+      P.lathe([[2.6, 98], [2.6, 101.5], [rb * .5, 104], [rb * .92, 108], [rb, 111], [rb, 118], [rb * .97, 120], [rb, 122], [rb, 133], [rb * .9, 137.5], [rb * .6, 139.6], [rb * .3, 140]], C.bottle, {seg: 24});
+    },
+    toolchest(P, w, h, it) {   // a rolling cabinet of drawers on castors with a chest on top: red steel, long aluminium pulls, a side handle, a domed lid
+      const H = Math.max(30, hgt(it, 137)), fy = h / 2, cz = Math.min(12, H * .09), split = cz + (H - cz) * .6, lid = Math.min(6, (H - split) * .2);
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const x = sx * (w / 2 - 6), y = sy * (h / 2 - 6), r = cz * .42;
+        P.tube([x - 1.6, y, r], [x + 1.6, y, r], r, C.ink, {seg: 12});
+        P(rect(x - 2.6, y - 2.6, x + 2.6, y + 2.6), cz * .82, cz, C.steel);
+      }
+      const drawers = (z0, z1, n) => {
+        const g = .35, dh = (z1 - z0) / n;
+        for (let i = 0; i < n; i++) {
+          const a = z0 + i * dh + g, c = a + dh - 2 * g; if (c - a < 1) continue;
+          P.slab(rect(-w / 2 + 1.5, fy - 1, w / 2 - 1.5, fy), a, c, C.chestRed, .25);
+          P.slab(rect(-w / 2 + 3, fy, w / 2 - 3, fy + 1.3), Math.max(a, c - 2.2), c - .8, C.alu, .3);
+        }
+      };
+      P.slab(rect(-w / 2, -h / 2, w / 2, fy - 1), cz, split - .4, C.chestRed, .6);
+      drawers(cz + 2, split - 2, clamp(Math.round((split - cz) / 13), 1, 12));
+      P.slab(rect(-w / 2 - .2, -h / 2 - .2, w / 2 + .2, fy + .2), split - .4, split, C.ink, .2);
+      P.slab(rect(-w / 2, -h / 2, w / 2, fy - 1), split, H - lid, C.chestRed, .6);
+      drawers(split + 1.5, H - lid - 1.5, clamp(Math.round((H - lid - split) / 11), 1, 10));
+      P.slab(rect(-w / 2 - .4, -h / 2 - .4, w / 2 + .4, fy + .4), H - lid, H, C.chestRed, .6, {rb: .8, dome: .25});
+      const hx = w / 2 + 3, hz = split - 10;
+      P.tube([hx, -h * .3, hz], [hx, h * .3, hz], .9, C.chrome, {seg: 8});
+      for (const y of [-h * .3, h * .3]) P.tube([w / 2, y, hz], [hx, y, hz], .7, C.chrome, {seg: 6});
+    },
+    shopcab(P, w, h, it) {   // a tall steel cabinet: two doors with louvres top and bottom, a locking handle where they meet
+      const H = Math.max(30, hgt(it, 183)), fy = h / 2, g = .35;
+      P.slab(rect(-w / 2, -h / 2, w / 2, fy - 1.2), 0, H, C.cabGrey, .5);
+      for (const s of [-1, 1]) {
+        const x0 = s < 0 ? -w / 2 + .6 : g, x1 = s < 0 ? -g : w / 2 - .6, xc = (x0 + x1) / 2, vw = (x1 - x0) * .6;
+        P.slab(rect(x0, fy - 1.2, x1, fy), 4, H - 2, C.cabDoor, .25);
+        if (P.fine && H > 60) for (const zb of [H - 22, 10]) for (let i = 0; i < 5; i++) P(rect(xc - vw / 2, fy - .1, xc + vw / 2, fy + .25), zb + i * 2, zb + i * 2 + .7, C.ink);
+      }
+      P.slab(rrect(1, fy, 4, fy + 2.2, .7, P.cs), H * .44, H * .44 + 16, C.chrome, .4);
+      P.tube([-2.5, fy, H * .44 + 8], [-2.5, fy + 1, H * .44 + 8], 1.1, C.chrome, {seg: 10});
+    },
+    drillpress(P0, w, h, it) {   // floor-standing (on a bench: benchtop): base, column, table on its arm, the head with motor and belt cover, quill and chuck, three feed handles
+      const b = +it.base || 0, P = P0.zmap(z => z + b), H = Math.max(30, hgt(it, b > 0 ? 90 : 165));
+      const cy = -h / 2 + 15, sy = -h / 2 + h * .64, cr = clamp(w * .09, 2.5, 4.5), hz1 = H - 7, hz0 = H - 33, tr = Math.min(w * .36, h * .24), tz = clamp(H * (b > 0 ? .3 : .52), 12, Math.max(12, hz0 - 18));
+      P.slab(rrect(-w * .36, -h / 2 + 1, w * .36, -h / 2 + 1 + h * .82, 3, P.cs), 0, 5, C.machine, .8, {rb: .6});
+      P.tube([0, cy, 5], [0, cy, hz0 + 2], cr, C.chrome, {seg: 16});
+      P.tube([0, cy, 5], [0, cy, 9], cr * 1.8, C.machine, {seg: 16});
+      P.tube([0, cy, tz - 9], [0, cy, tz - 1], cr * 1.55, C.machine, {seg: 14});
+      P.slab(rect(-3, cy, 3, sy), tz - 8, tz - 2, C.machine, .6);
+      P.slab(ellipse(0, sy, tr, tr, P.seg(28)), tz - 3, tz, C.machine, .8, {rb: .4});
+      P.slab(rrect(-w * .22, -h / 2 + 3, w * .22, sy + 7, 4, P.cs), hz0, hz1, C.machine, 1.5, {rb: 1});
+      P.slab(rrect(-w * .2, -h / 2 + 2, w * .2, sy + 6, 6, P.cs), hz1, H, C.machineLight, 1.5, {rb: 1.5, dome: .5});
+      P.tube([0, -h / 2 + 6, hz0 - 14], [0, -h / 2 + 6, hz0 + 4], 5.5, C.machineDark, {seg: 18});
+      P.tube([0, sy, hz0], [0, sy, hz0 - 8], 2.6, C.chrome, {seg: 12});
+      P.tube([0, sy, hz0 - 8], [0, sy, hz0 - 14], [2.4, 1.5], C.dark, {seg: 12});
+      P.tube([0, sy, hz0 - 14], [0, sy, hz0 - 24], .45, C.steel, {seg: 6});
+      const hub = [w * .22 + 1.5, sy - 8, hz0 + 10];
+      P.tube([w * .22, hub[1], hub[2]], hub, 2.2, C.machineDark, {seg: 12});
+      for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + .4, e = [hub[0], hub[1] + Math.cos(a) * 17, hub[2] + Math.sin(a) * 17]; P.tube(hub, e, .6, C.chrome, {seg: 6}); P.blob(e, [1.6, 1.6, 1.6], C.ink, {nu: 10, nv: 5}); }
+      P.slab(rect(-4, sy + 7, 4, sy + 8.5), hz1 - 10, hz1 - 3, C.dark, .3);
+    },
+    vise(P0, w, h, it) {   // a bench vise: swivel base, the body with an anvil, two jaws with steel plates, the slide, the screw and a T-handle
+      const b = +it.base || 0, P = zs(P0.zmap(z => z + b), hgt(it, 20) / 20), rb = Math.min(w * .48, h * .32);
+      P.lathe([[rb, 0], [rb, 2], [rb * .84, 3.2]], C.castIron, {seg: 20, cy: -h * .14});
+      P.slab(rrect(-w * .3, -h / 2 + 1, w * .3, h * .02, 1.5, P.cs), 3, 14, C.castIron, 1.2, {rb: .8});
+      P.slab(rrect(-w * .26, -h / 2, w * .26, -h / 2 + h * .2, 1, P.cs), 14, 16.5, C.castIron, .8, {rb: .5});
+      P.slab(rect(-w / 2 + 1, -h * .08, w / 2 - 1, h * .02), 9, 20, C.castIron, .8);
+      P.slab(rect(-w / 2 + 1.3, h * .02, w / 2 - 1.3, h * .045), 13, 19.6, C.steel, .2);
+      P.slab(rect(-w / 2 + 1, h * .1, w / 2 - 1, h * .2), 9, 20, C.castIron, .8);
+      P.slab(rect(-w / 2 + 1.3, h * .075, w / 2 - 1.3, h * .1), 13, 19.6, C.steel, .2);
+      P.slab(rrect(-w * .2, h * .02, w * .2, h * .34, 1, P.cs), 5, 12, C.castIron, .8);
+      P.tube([0, h * .34, 8.5], [0, h * .38, 8.5], 2, C.castIron, {seg: 12});
+      P.tube([0, h * .38, 8.5], [0, h * .41, 8.5], 1, C.steel, {seg: 10});
+      P.tube([-w * .45, h * .41, 8.5], [w * .45, h * .41, 8.5], .55, C.steel, {seg: 8});
+      for (const s of [-1, 1]) P.blob([s * w * .45, h * .41, 8.5], [1, 1, 1], C.steel, {nu: 8, nv: 4});
+    },
     custom(P, w, h, it) {   // your own object: a box, a rounded box or a cylinder, in its colour, at its height off the floor
       const e = elv(it, 0), H = Math.max(1, hgt(it, 60)), col = /^#?[0-9a-f]{6}$/i.test(String(it.color || '')) ? hex(it.color) : C.wood;
       const sh = it.shape === 'cyl' ? ellipse(0, 0, w / 2, h / 2, P.seg(36)) : it.shape === 'round' ? rrect(-w / 2, -h / 2, w / 2, h / 2, Math.min(w, h) * .18, P.cs + 1) : rect(-w / 2, -h / 2, w / 2, h / 2);
@@ -1086,7 +1300,7 @@
   function buildScene(model, o) {
     const t0 = performance.now();
     const defH = clamp(+model.defaultHeight || 250, 50, 2000);
-    const solid = new Mesh(), glass = new Mesh(), lines = new Mesh(), shade = new Mesh(), trim = new Mesh(), labels = [];   // trim: door and window details, kept out of the extent
+    const solid = new Mesh(), glass = new Mesh(), lines = new Mesh(), shade = new Mesh(), trim = new Mesh(), labels = [], portals = [];   // trim: door and window details, kept out of the extent; portals: the glazed openings daylight comes in through, for renders
     let skipped = 0, minH = Infinity, maxH = 0;
     const P0 = (pts, z0, z1, col, top, pat, style) => { if (!prism(solid, pts, z0, z1, col, top, false, pat, style)) skipped++; };
     const num = (v, d) => (v === null || v === undefined || !isFinite(+v)) ? d : +v;
@@ -1117,6 +1331,7 @@
         if (top - sill > .5) {   // glass in a frame, a mullion on wide windows, and a sill board on each face
           const W = op.width / 2 - 1.5, a = [c.x - u.x * W, sill, c.y - u.y * W], b = [c.x + u.x * W, sill, c.y + u.y * W];
           glass.quad(a, b, [b[0], top, b[2]], [a[0], top, a[2]], [n.x, 0, n.y], C.glass);
+          portals.push(...a, ...b, b[0], top, b[2], ...a, b[0], top, b[2], a[0], top, a[2]);
           const m = at(1, 1), W2 = op.width / 2, fw = Math.min(5, W2 * .2, (top - sill) * .2), fd = Math.min(7, t * 1.4);
           if (fw > .5) {
             box(m, -W2, -fd / 2, -W2 + fw, fd / 2, sill, top, C.frame); box(m, W2 - fw, -fd / 2, W2, fd / 2, sill, top, C.frame);
@@ -1153,7 +1368,8 @@
           leaf(-W / 2, -t - r, -W / 2 + 4, -t, C.door); leaf(W / 2 - 4, -t - r, W / 2, -t, C.door);
           lever(-W / 2, -W / 2 + 4, -t - r + 7); lever(W / 2 - 4, W / 2, -t - r + 7);
         } else if (op.type === 'slide') {   // two glazed panels in slim frames
-          const pw = W * .56, ph = Math.max(2, t * .44);
+          const pw = W * .56, ph = Math.max(2, t * .44), m0 = at(1, 1), pa = m0({x: -W / 2, y: 0}), pb = m0({x: W / 2, y: 0});
+          portals.push(pa.x, 1, pa.y, pb.x, 1, pb.y, pb.x, top - 1, pb.y, pa.x, 1, pa.y, pb.x, top - 1, pb.y, pa.x, top - 1, pa.y);
           for (const [x0, x1, y0, y1] of [[-W / 2, -W / 2 + pw, -ph - .5, -.5], [W / 2 - pw, W / 2, .5, .5 + ph]]) {
             leaf(x0, y0, x1, y1, C.glass, glass);
             box(map, x0, y0 - .3, x0 + 4, y1 + .3, 1, top - 1, C.frame); box(map, x1 - 4, y0 - .3, x1, y1 + .3, 1, top - 1, C.frame);
@@ -1162,10 +1378,12 @@
         }
       }
     }
+    const wallEnd = solid.count;   // everything so far is wall (and the wall above and below openings); room floors next
     for (const r of model.rooms || []) {
       if (!flat(solid, r.pts, .6, floorColor(r.color))) { skipped++; continue; }
       if (r.label && isFinite(r.label.x) && isFinite(r.label.y)) labels.push({name: String(r.name || ''), x: r.label.x, y: r.label.y});
     }
+    const floorEnd = solid.count;
     const NI = (model.items || []).length, q = NI > 220 ? .45 : NI > 90 ? .7 : 1;   // less detail when there are many objects
     for (const it of model.items || []) {
       const f = ITEM[it.type];
@@ -1193,7 +1411,7 @@
     const pack = m => { const a = new Float32Array(m.v); let bad = 0; for (let i = 0; i < a.length; i++) if (!isFinite(a[i])) { a[i] = 0; bad++; } return {data: a, count: m.count, bad}; };
     const S = pack(solid), G = pack(glass), L = pack(lines), D = pack(shade);
     const H = maxH || defH, cv = buildCovers(model);
-    return {solid: S, glass: G, lines: L, shade: D, covers: cv.covers, coverSkipped: cv.skipped, coverFlat: cv.flat, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped,
+    return {solid: S, glass: G, lines: L, shade: D, portals: new Float32Array(portals), ranges: {walls: wallEnd, floors: floorEnd}, covers: cv.covers, coverSkipped: cv.skipped, coverFlat: cv.flat, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped,
       nonFinite: S.bad + G.bad + L.bad + D.bad + cv.covers.reduce((n, c) => n + c.bad, 0),
       box: {x0, x1, z0, z1, y0: 0, y1: H}, buildMs: performance.now() - t0};
   }
@@ -1204,19 +1422,28 @@
    *   rects: [[u0, u1, z0, z1], ...]} — u from o, z up from the floor, both cm.
    * Slats on felt are built as real slats. Everything else (grooves, boards, raised panels, facets, bamboo, wood grain, pictures)
    * is worked out for each pixel by PANEL_FS from where on the panel it is. */
-  const PTYPES = ['slat', 'flute', 'print', 'shiplap', 'wainscot', 'geo', 'tri', 'facet', 'bamboo', 'image', 'planks', 'diamond', 'lines'];
-  const RELIEF = {diamond: 1, lines: 1};   // tiles whose relief comes from a drawn height map (see reliefMap)
+  const PTYPES = ['slat', 'flute', 'print', 'shiplap', 'wainscot', 'geo', 'tri', 'facet', 'bamboo', 'image', 'planks', 'diamond', 'lines', 'subway'];
+  const RELIEF = {diamond: 1, lines: 1, subway: 1};   // tiles whose relief comes from a drawn height map (see reliefMap)
+  const GROUT = .2;   // subway tiles: the grout line between them, cm
   /* Art3d tiles, traced from the maker's photos, in fractions of one tile (left to right, top to bottom).
    * DIAMOND: 12 pyramids, each [apex, ...base corners]. LINES: raised bars, each [x1, y1, x2, y2, width]. */
   const DIAMOND = [[[0.1038,0.0816],[0.002,0.002],[0.2666,0],[0.1649,0.3297],[0,0.2923]],[[0.4328,0.119],[0.3005,0.002],[0.6893,0.0034],[0.4722,0.4099],[0.1886,0.3433]],[[0.7313,0.2835],[0.7096,0.0068],[0.8039,0.3148],[0.4953,0.4079]],[[0.9688,0.0836],[0.7415,0.002],[0.9993,0.0034],[0.9973,0.3161],[0.8351,0.3229]],[[0.0244,0.5337],[0.002,0.3093],[0.1567,0.3589],[0.1153,0.4847],[0.1499,0.639],[0,0.6798]],[[0.3718,0.4752],[0.1866,0.3515],[0.4905,0.4487],[0.4885,0.5595],[0.1839,0.6411],[0.1323,0.4738]],[[0.7212,0.5269],[0.502,0.4371],[0.8026,0.3447],[0.8521,0.5078],[0.808,0.6322],[0.502,0.5472]],[[0.9539,0.4555],[0.8467,0.3515],[0.9959,0.3093],[0.9946,0.6832],[0.8412,0.6322],[0.8806,0.4963]],[[0.0339,0.9143],[0.002,0.7206],[0.1649,0.6764],[0.2598,0.9973],[0,0.9973]],[[0.2687,0.7138],[0.1967,0.6818],[0.5054,0.5894],[0.2924,0.9925]],[[0.5672,0.877],[0.5278,0.588],[0.8114,0.6547],[0.7313,0.9959],[0.3107,0.9946]],[[0.8976,0.9143],[0.8365,0.6662],[0.9993,0.7036],[0.9993,0.9993],[0.7347,0.9959]]];
   const LINES = [[0.0898,0.1348,0.1934,-0.0059,0.0635],[0.0137,0.1094,0.1367,0.1465,0.0635],[0.1504,0.1445,0.1484,0.9883,0.0533],[0.1604,0.1567,0.3324,0.1976,0.0749],[0.0052,0.2585,0.1368,0.2241,0.0889],[0.0095,0.4177,0.1333,0.3806,0.0686],[0.0015,0.5884,0.4945,0.0823,0.0686],[0.4004,0.002,0.4961,0.0938,0.0635],[0.5742,0.0,0.4648,0.3438,0.0609],[0.4785,0.0898,0.6523,0.293,0.0609],[0.5664,0.3063,0.6163,0.2423,0.0711],[0.7236,0.0,0.71,0.2773,0.0508],[0.7676,0.0,0.7578,0.2773,0.0508],[0.8594,0.0,0.7578,0.9932,0.066],[0.8838,0.0645,0.9941,0.0977,0.0533],[0.8515,0.4723,1.0038,0.4148,0.0647],[0.6738,0.3438,0.7666,0.4609,0.0559],[0.1416,1.0697,0.5443,0.3665,0.0838],[0.2598,0.8617,0.5422,0.3701,0.0813],[0.1554,0.715,0.3255,0.6679,0.0673],[0.3093,0.7616,0.7167,0.8485,0.0609],[0.4297,0.582,0.7617,0.4707,0.0635],[0.3895,0.6261,0.6822,0.5415,0.0686],[0.7137,0.5113,0.6249,0.8076,0.0609],[0.584,0.8418,0.5566,0.9766,0.0508],[0.625,0.8418,0.5977,0.9766,0.0508],[0.0273,0.7643,0.1291,0.7279,0.0609],[0.0332,0.7773,0.123,0.8955,0.0508],[0.0117,0.9219,0.1309,0.9326,0.0698],[0.2852,0.8301,0.418,0.9883,0.0584],[0.8039,0.5612,0.9603,0.6523,0.0686],[0.8027,0.7344,0.9863,0.5586,0.0508],[0.8008,0.7812,0.7871,0.9932,0.0508],[0.8838,0.7051,0.8477,0.9932,0.0508],[0.9395,0.6396,0.9082,0.9932,0.0508],[0.79,0.8389,0.8672,0.8594,0.0508],[0.9111,0.8701,0.9854,0.8906,0.0508],[0.8008,0.7881,0.8828,0.708,0.0508],[0.9355,0.6562,0.9883,0.752,0.0508],[0.1426,0.4385,0.9883,0.2461,0.0863]];
   /* a tile's height map, worked out once: RGBA, R and G the surface's slope (as a normal), B how much light reaches it, A its height.
-   * size in cm (one tile), depth in cm (how far the relief stands out) */
+   * size in cm (one tile, or for subway tiles one repeat: a tile long and two rows high), depth in cm (how far the relief stands out) */
   const reliefCache = new Map();
   function reliefMap(kind, wcm, hcm, depth) {
     const key = kind + ':' + wcm + ':' + hcm + ':' + depth; if (reliefCache.has(key)) return reliefCache.get(key);
     const N = kind === 'lines' ? 1024 : 512, h = new Float32Array(N * N);
-    if (kind === 'diamond') {
+    if (kind === 'subway') {   // rows of tiles, each row half a tile along from the last; a rounded edge into the grout, a slight swell in the middle
+      const bl = wcm, bh = hcm / 2, R = Math.min(.35, bh * .1);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const X = (x + .5) / N * wcm, Y = (y + .5) / N * hcm, row = Y < bh ? 0 : 1, yl = Y - row * bh, xl = ((X + row * bl / 2) % bl + bl) % bl;
+        const e = Math.min(xl, bl - xl, yl, bh - yl) - GROUT / 2; if (e <= 0) continue;
+        const k = Math.min(1, e / R), edge = Math.sin(k * Math.PI / 2), cx = xl / bl * 2 - 1, cy = yl / bh * 2 - 1;
+        h[y * N + x] = depth * edge * (.88 + .12 * (1 - cx * cx) * (1 - cy * cy));
+      }
+    } else if (kind === 'diamond') {
       for (const P of DIAMOND) {
         const A = {x: P[0][0] * N, y: P[0][1] * N}, B = P.slice(1).map(q => ({x: q[0] * N, y: q[1] * N}));
         let x0 = N, x1 = 0, y0 = N, y1 = 0; for (const q of B) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
@@ -1249,11 +1476,11 @@
       for (let x = 0; x < N; x++) { let s = 0; for (let i = -r; i <= r; i++) s += tmp[(((i % N) + N) % N) * N + x]; for (let y = 0; y < N; y++) { out[y * N + x] = s / n; s += tmp[((y + r + 1) % N) * N + x] - tmp[(((y - r) % N + N) % N) * N + x]; } }
       return out;
     };
-    const rad = Math.max(2, Math.round(1.2 / wcm * N)), bl = blur(blur(h, rad), rad);
+    const rad = Math.max(2, Math.round((kind === 'subway' ? .3 : 1.2) / wcm * N)), bl = blur(blur(h, rad), rad);   // grout lines are only shaded close to the tiles
     const img = new Uint8ClampedArray(N * N * 4), sx = wcm / N, sy = hcm / N;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x, hx = (h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N]) / (2 * sx), hy = (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) / (2 * sy);
-      const l = Math.hypot(hx, hy, 1), ao = Math.max(.45, Math.min(1, 1 - (bl[i] - h[i]) / depth * .9));
+      const l = Math.hypot(hx, hy, 1), ao = Math.max(kind === 'subway' ? .8 : .45, Math.min(1, 1 - (bl[i] - h[i]) / depth * .9));   // shallow grout lines stay light
       img[i * 4] = Math.round((-hx / l * .5 + .5) * 255); img[i * 4 + 1] = Math.round((-hy / l * .5 + .5) * 255);
       img[i * 4 + 2] = Math.round(ao * 255); img[i * 4 + 3] = Math.round(h[i] / depth * 255);
     }
@@ -1269,7 +1496,8 @@
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return tex;
   }
-  const reliefKey = fin => RELIEF[fin.type] ? 'relief:' + fin.type + ':' + fin.w + ':' + fin.h + ':' + fin.depth : '';
+  const reliefKey = fin => !RELIEF[fin.type] ? '' : fin.type === 'subway' ? 'relief:subway:' + fin.pitch + ':' + fin.slat + ':' + fin.depth : 'relief:' + fin.type + ':' + fin.w + ':' + fin.h + ':' + fin.depth;
+  const reliefFor = fin => fin.type === 'subway' ? reliefMap('subway', fin.pitch, fin.slat * 2, fin.depth) : reliefMap(fin.type, fin.w, fin.h, fin.depth);
   const SLAT_BUDGET = 12000;   // slat pieces in a scene before the rest are drawn flat
   class PMesh {   // x y z, nx ny nz, u v (cm on the panel), kind, along-the-wall direction
     constructor() { this.v = []; }
@@ -1360,7 +1588,7 @@
   /* kinds: 0 the face (or a slat's front), 1 felt between slats, 2 the sides of the face layer or a slat, 3 the felt's edges, 4 slats drawn flat */
   const PANEL_GLSL = [
     'varying vec3 vW;varying vec3 vN;varying vec2 vT;varying float vK;varying vec3 vU;',
-    'uniform vec3 uL;uniform float uA;uniform vec3 uE;uniform float uPx;uniform float uTy;uniform vec3 uC1;uniform vec3 uC2;',
+    'uniform vec3 uL;uniform float uA;uniform vec3 uE;uniform float uPx;uniform float uTy;uniform vec3 uC1;uniform vec3 uC2;uniform float uOut;uniform float uFar;',
     'uniform vec4 uG;uniform vec4 uMd;uniform vec4 uX;uniform sampler2D uI;uniform vec2 uIS;uniform float uHT;',
     '#ifdef HAVE_D',
     'float fw(float x){return fwidth(x);}',
@@ -1456,8 +1684,11 @@
     '  gr*=D/cs;float hu=(gr.x-gr.y)*0.70711,hv=(gr.x+gr.y)*0.70711;float fu=max(fw(u),1e-4),fa=smoothstep(cs*0.12,cs*0.45,fu);',
     '  n=normalize(Nf-(U*hu+V*hv)*(1.0-fa));ao=mix(0.82+0.18*m,0.93,fa);c=uC1;',
     ' }else if(t>11.5){',   // tiles with a drawn relief: slope, light and height from their map
-    '  if(uHT>0.5){vec4 R=texture2D(uI,vec2(u/uMd.x,-v/uMd.y));vec2 g2=R.rg*2.0-1.0;float nz=sqrt(max(0.0,1.0-dot(g2,g2)));',
-    '   n=normalize(U*g2.x-V*g2.y+Nf*nz);ao=R.b;c=uC1*(0.97+0.03*R.a);}else{c=uC1;}',
+    '  bool sw=t>13.5;vec2 rc=sw?vec2(u/uG.x,-v/(2.0*uG.y)):vec2(u/uMd.x,-v/uMd.y);',   // subway tiles repeat every tile and two rows
+    '  if(uHT>0.5){vec4 R=texture2D(uI,rc);vec2 g2=R.rg*2.0-1.0;float nz=sqrt(max(0.0,1.0-dot(g2,g2)));',
+    '   n=normalize(U*g2.x-V*g2.y+Nf*nz);ao=R.b;',
+    '   if(sw){float gm=smoothstep(0.04,0.3,R.a);c=mix(uC2,uC1,gm);spec*=mix(0.08,1.0,gm);}else{c=uC1*(0.97+0.03*R.a);}',   // glossy tiles, matt grout
+    '  }else{c=sw?mix(uC2,uC1,0.93):uC1;}',
     ' }else if(t>10.5){',   // loose boards: each row starts somewhere else, each board its own tone, a few warm ones
     '  float r=floor(x/p),xc=x-r*p,L=max(hz?uMd.x:uMd.y,1.0),yy=y+h2(vec2(r,9.1))*L,b=floor(yy/L),yc=yy-b*L,id=r*53.0+b;',
     '  vec3 tn=mix(uC1,uC2,h2(vec2(id,1.3)))*(0.82+0.32*h2(vec2(id,4.7)));float hk=h2(vec2(id,8.2));if(hk>0.83)tn=uC1*vec3(1.22,1.06,0.9);else if(hk>0.7)tn=mix(uC1,vec3(0.74,0.65,0.53),0.6);',
@@ -1473,6 +1704,10 @@
     '  float se=max((1.0-smoothstep(0.08-fu,0.08+fu,du))*step(0.5,v),(1.0-smoothstep(0.08-fv,0.08+fv,dv))*step(0.5,v))*(1.0-smoothstep(0.4,1.2,max(fu,fv)));',
     '  c*=1.0-0.3*se;',
     ' }',
+    ' if(uOut>0.5){',   // for renders: colour (grooves and gaps darkened) with gloss, normal, distance
+    '  if(uOut<1.5)gl_FragColor=vec4(c*ao*mix(1.0,sh,0.6),uX.x>0.5?1.0:spec*0.9);else if(uOut<2.5)gl_FragColor=vec4(n*0.5+0.5,1.0);else gl_FragColor=pk(length(vW-uE)/uFar);',
+    '  return;',
+    ' }',
     ' float d=max(dot(n,uL),0.0)*sh,fl=max(dot(n,vec3(-0.55,0.25,-0.8)),0.0);',
     ' float aof=1.0-0.14*(1.0-smoothstep(0.0,28.0,vW.y))*(1.0-abs(n.y));',
     ' float lit=min(1.0,0.57+0.32*d+0.07*fl+0.11*(0.5+0.5*n.y)+uA)*aof*ao;',
@@ -1483,7 +1718,7 @@
     ' gl_FragColor=vec4(col,1.0);',
     '}'].join('\n');
   const makePanelFS = deriv => (deriv ? '#extension GL_OES_standard_derivatives : enable\n#define HAVE_D 1\n' : '') +
-    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' + PANEL_GLSL;
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' + PACK_GLSL + PANEL_GLSL;
   /* a texture from a picture, resampled to a power of two so it can repeat */
   function makeTexture(gl, img, aniso) {
     const S = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height) > 700 ? 1024 : 512;
@@ -1506,13 +1741,14 @@
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('3D panel program failed: ' + gl.getProgramInfoLog(p));
     const U = n => gl.getUniformLocation(p, n), A = n => gl.getAttribLocation(p, n);
     return {p, attr: {P: A('aP'), N: A('aN'), T: A('aT'), K: A('aK'), U: A('aU')},
-      u: {M: U('uM'), L: U('uL'), A: U('uA'), E: U('uE'), Px: U('uPx'), Ty: U('uTy'), C1: U('uC1'), C2: U('uC2'), G: U('uG'), Md: U('uMd'), X: U('uX'), I: U('uI'), IS: U('uIS'), HT: U('uHT')},
+      u: {M: U('uM'), L: U('uL'), A: U('uA'), E: U('uE'), Px: U('uPx'), Ty: U('uTy'), C1: U('uC1'), C2: U('uC2'), G: U('uG'), Md: U('uMd'), X: U('uX'), I: U('uI'), IS: U('uIS'), HT: U('uHT'), Out: U('uOut'), Far: U('uFar')},
       aniso: gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')};
   }
   function drawCovers(gl, pp, list, view) {   // list: [{buf, count, fin, tex}]
     gl.useProgram(pp.p);
     gl.uniformMatrix4fv(pp.u.M, false, view.mvp); gl.uniform3fv(pp.u.L, view.light); gl.uniform1f(pp.u.A, view.amb || 0);
     gl.uniform3fv(pp.u.E, view.eye); gl.uniform1f(pp.u.Px, view.px); gl.uniform1i(pp.u.I, 0);
+    gl.uniform1f(pp.u.Out, view.out || 0); gl.uniform1f(pp.u.Far, view.far || 1);   // out: what a render needs instead of the lit colour
     const a = pp.attr, on = [a.P, a.N, a.T, a.K, a.U].filter(l => l >= 0);
     for (const l of on) gl.enableVertexAttribArray(l);
     for (const g of list) {
@@ -1547,7 +1783,7 @@
           sw = {cv, gl, pp: panelProgram(gl, compile), buf: gl.createBuffer(), texs: new Map()};
         }
         const {cv, gl, pp} = sw, fin = panelFin(def), wain = fin.type === 'wainscot';
-        const span = opt.span || (wain ? fin.w * 1.08 : fin.type === 'image' ? clamp(fin.imgW * 1.5, 60, 300) : fin.type === 'planks' ? 140 : fin.type === 'lines' ? 110 : fin.type === 'diamond' ? 75 : 90);
+        const span = opt.span || (wain ? fin.w * 1.08 : fin.type === 'image' ? clamp(fin.imgW * 1.5, 60, 300) : fin.type === 'planks' ? 140 : fin.type === 'lines' ? 110 : fin.type === 'diamond' ? 75 : fin.type === 'subway' ? 55 : 90);
         cv.width = W; cv.height = H;
         const vspan = span * H / W, cy = wain ? Math.max(fin.h / 2, vspan / 2) : vspan / 2 + 30;
         const pm = new PMesh(); coverFace(pm, {o: {x: -span / 2, y: 0}, u: {x: 1, y: 0}, n: {x: 0, y: 1}, rects: [[-span * .3, span * 1.3, 0, wain ? fin.h : cy + vspan]]}, fin, {left: 4000});
@@ -1560,8 +1796,8 @@
           resolve(cv.toDataURL('image/jpeg', .9));
         };
         if (RELIEF[fin.type]) {
-          const key = 'relief:' + fin.type + ':' + fin.w + ':' + fin.h + ':' + fin.depth;
-          let t = sw.texs.get(key); if (!t) { t = reliefTexture(gl, reliefMap(fin.type, fin.w, fin.h, fin.depth), pp.aniso); sw.texs.set(key, t); }
+          const key = reliefKey(fin);
+          let t = sw.texs.get(key); if (!t) { t = reliefTexture(gl, reliefFor(fin), pp.aniso); sw.texs.set(key, t); }
           draw(t);
         } else if (fin.type === 'image' && fin.img) {
           const key = fin.img.length + ':' + fin.img.slice(-64), have = sw.texs.get(key);
@@ -1608,21 +1844,454 @@
     'if(vPat<4.5){float b=floor(v/15.0);float k=(hsh(vec2(b,7.0))-0.5)*0.08*(1.0-far);return mix(c*(1.0+k),c*0.62,lns(v,15.0,0.7,fv));}' +
     'if(vPat<5.5){float m=max(lns(u,15.0,0.5,fu),lns(v,15.0,0.5,fv));return mix(c,mix(c,vec3(0.95),0.7),m);}' +
     'float s=smoothstep(-fu,fu,abs(fract(u/20.0)-0.5)*20.0-5.0);return mix(c,c*0.9,mix(s,0.5,far));}';
+  const PACK_GLSL = 'vec4 pk(float v){v=clamp(v,0.0,0.999999);vec4 e=fract(v*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);return e;}';   // a distance in four bytes
   const makeFS = pat => (pat ? '#extension GL_OES_standard_derivatives : enable\n' : '') +
     '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
-    'varying vec3 vN;varying vec4 vC;varying vec3 vW;varying float vPat;uniform vec3 uL;uniform float uFlat;uniform float uA;' +
-    (pat ? PAT_GLSL : 'vec3 finish(vec3 c,vec3 n){return c;}') +
-    'void main(){vec3 n=normalize(vN);float d=max(dot(n,uL),0.0);float f=max(dot(n,vec3(-0.55,0.25,-0.8)),0.0);' +
+    'varying vec3 vN;varying vec4 vC;varying vec3 vW;varying float vPat;uniform vec3 uL;uniform float uFlat;uniform float uA;uniform float uOut;uniform vec3 uE;uniform float uFar;uniform vec3 uGr;' +
+    (pat ? PAT_GLSL : 'vec3 finish(vec3 c,vec3 n){return c;}') + PACK_GLSL +
+    'void main(){vec3 n=normalize(vN);' +
+    'if(uOut>0.5){if(uOut<1.5)gl_FragColor=vec4(vW.y<0.3&&n.y>0.9?uGr:finish(vC.rgb,n),0.0);else if(uOut<2.5)gl_FragColor=vec4(n*0.5+0.5,1.0);' +   // for renders: colour, normal, distance, glass
+    'else if(uOut<3.5)gl_FragColor=pk(length(vW-uE)/uFar);else gl_FragColor=vec4(n*0.5+0.5,vC.a);return;}' +
+    'float d=max(dot(n,uL),0.0);float f=max(dot(n,vec3(-0.55,0.25,-0.8)),0.0);' +
     'float ao=1.0-0.14*(1.0-smoothstep(0.0,28.0,vW.y))*(1.0-abs(n.y));' +
     'float lit=min(1.0,0.57+0.32*d+0.07*f+0.11*(0.5+0.5*n.y)+uA)*ao;gl_FragColor=vec4(finish(vC.rgb,n)*mix(lit,1.0,uFlat),vC.a);}';
   const LIGHT = (() => { const v = [0.38, 0.86, 0.34], l = Math.hypot(...v); return v.map(x => x / l); })();
   const FOV = 45 * Math.PI / 180;
   const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
+  /* ---------- photo-like renders ----------
+   * The live view draws what each pixel shows (its colour, which way it faces, how far away it is, and any window glass in
+   * front of it) into buffers off screen; these workers then trace rays from each of those points to find the light that
+   * reaches it: the sun and the sky, through windows too, light bouncing off walls, floors and furniture, reflections in
+   * glossy surfaces, and room lights in the evening and at night. Each pass adds one more sample per pixel, so the picture
+   * gets cleaner the longer it runs. renderWorker is turned into a worker script as text, so it uses nothing from outside
+   * itself. Units are cm; y is up. */
+  function renderWorker(self) {
+    let S = null;
+    const PI = Math.PI, EPS = .35;
+    /* ----- the scene: a bounding volume hierarchy over its triangles ----- */
+    function build(m) {
+      const src = m.pos, N = src.length / 9 | 0, alb = m.alb;
+      const lo = new Float32Array(N * 3), hi = new Float32Array(N * 3), cen = new Float32Array(N * 3), ids = new Uint32Array(N);
+      for (let i = 0; i < N; i++) {
+        ids[i] = i;
+        for (let a = 0; a < 3; a++) {
+          const x = src[i * 9 + a], y = src[i * 9 + 3 + a], z = src[i * 9 + 6 + a], l = Math.min(x, y, z), h = Math.max(x, y, z);
+          lo[i * 3 + a] = l; hi[i * 3 + a] = h; cen[i * 3 + a] = (l + h) / 2;
+        }
+      }
+      const cap = Math.max(1, 2 * N), nb = new Float32Array(cap * 6), nl = new Int32Array(cap), nc = new Int32Array(cap);   // per node: box; right child or first triangle; -1 (inside) or how many triangles
+      let nodes = 1;
+      const BINS = 12, bn = new Int32Array(BINS), bb = new Float32Array(BINS * 6), la = new Float32Array(BINS), ra = new Float32Array(BINS), lc = new Int32Array(BINS), rc = new Int32Array(BINS);
+      const area = (x0, y0, z0, x1, y1, z1) => { const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0; return dx < 0 ? 0 : 2 * (dx * dy + dy * dz + dz * dx); };
+      function split(s, e, node, depth) {
+        let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+        let cx0 = Infinity, cy0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cy1 = -Infinity, cz1 = -Infinity;
+        for (let k = s; k < e; k++) {
+          const i = ids[k] * 3;
+          if (lo[i] < x0) x0 = lo[i]; if (lo[i + 1] < y0) y0 = lo[i + 1]; if (lo[i + 2] < z0) z0 = lo[i + 2];
+          if (hi[i] > x1) x1 = hi[i]; if (hi[i + 1] > y1) y1 = hi[i + 1]; if (hi[i + 2] > z1) z1 = hi[i + 2];
+          if (cen[i] < cx0) cx0 = cen[i]; if (cen[i + 1] < cy0) cy0 = cen[i + 1]; if (cen[i + 2] < cz0) cz0 = cen[i + 2];
+          if (cen[i] > cx1) cx1 = cen[i]; if (cen[i + 1] > cy1) cy1 = cen[i + 1]; if (cen[i + 2] > cz1) cz1 = cen[i + 2];
+        }
+        const o = node * 6; nb[o] = x0; nb[o + 1] = y0; nb[o + 2] = z0; nb[o + 3] = x1; nb[o + 4] = y1; nb[o + 5] = z1;
+        const n = e - s;
+        if (n <= 4 || depth > 60) { nl[node] = s; nc[node] = n; return; }
+        const ex = cx1 - cx0, ey = cy1 - cy0, ez = cz1 - cz0, ax = ex >= ey && ex >= ez ? 0 : ey >= ez ? 1 : 2, c0 = [cx0, cy0, cz0][ax], ext = [ex, ey, ez][ax];
+        if (!(ext > 1e-6)) { nl[node] = s; nc[node] = n; return; }   // all in one spot
+        bn.fill(0); for (let b = 0; b < BINS; b++) { bb[b * 6] = bb[b * 6 + 1] = bb[b * 6 + 2] = Infinity; bb[b * 6 + 3] = bb[b * 6 + 4] = bb[b * 6 + 5] = -Infinity; }
+        const k = BINS / ext;
+        for (let q = s; q < e; q++) {
+          const i = ids[q] * 3, b = Math.min(BINS - 1, (cen[i + ax] - c0) * k | 0), p = b * 6; bn[b]++;
+          if (lo[i] < bb[p]) bb[p] = lo[i]; if (lo[i + 1] < bb[p + 1]) bb[p + 1] = lo[i + 1]; if (lo[i + 2] < bb[p + 2]) bb[p + 2] = lo[i + 2];
+          if (hi[i] > bb[p + 3]) bb[p + 3] = hi[i]; if (hi[i + 1] > bb[p + 4]) bb[p + 4] = hi[i + 1]; if (hi[i + 2] > bb[p + 5]) bb[p + 5] = hi[i + 2];
+        }
+        let a0 = Infinity, a1 = Infinity, a2 = Infinity, a3 = -Infinity, a4 = -Infinity, a5 = -Infinity, cnt = 0;   // sweep from the left, then the right
+        for (let b = 0; b < BINS - 1; b++) {
+          const p = b * 6; cnt += bn[b];
+          if (bn[b]) { a0 = Math.min(a0, bb[p]); a1 = Math.min(a1, bb[p + 1]); a2 = Math.min(a2, bb[p + 2]); a3 = Math.max(a3, bb[p + 3]); a4 = Math.max(a4, bb[p + 4]); a5 = Math.max(a5, bb[p + 5]); }
+          la[b] = cnt ? area(a0, a1, a2, a3, a4, a5) : 0; lc[b] = cnt;
+        }
+        a0 = a1 = a2 = Infinity; a3 = a4 = a5 = -Infinity; cnt = 0;
+        for (let b = BINS - 1; b > 0; b--) {
+          const p = b * 6; cnt += bn[b];
+          if (bn[b]) { a0 = Math.min(a0, bb[p]); a1 = Math.min(a1, bb[p + 1]); a2 = Math.min(a2, bb[p + 2]); a3 = Math.max(a3, bb[p + 3]); a4 = Math.max(a4, bb[p + 4]); a5 = Math.max(a5, bb[p + 5]); }
+          ra[b - 1] = cnt ? area(a0, a1, a2, a3, a4, a5) : 0; rc[b - 1] = cnt;
+        }
+        let best = -1, bc = Infinity;
+        for (let b = 0; b < BINS - 1; b++) { if (!lc[b] || !rc[b]) continue; const c = la[b] * lc[b] + ra[b] * rc[b]; if (c < bc) { bc = c; best = b; } }
+        let mid;
+        if (best < 0 || (n <= 12 && bc >= area(x0, y0, z0, x1, y1, z1) * n)) {
+          if (n <= 12) { nl[node] = s; nc[node] = n; return; }
+          const sub = Array.from(ids.subarray(s, e)).sort((p, q) => cen[p * 3 + ax] - cen[q * 3 + ax]); ids.set(sub, s); mid = (s + e) >> 1;   // fall back to halving
+        } else {
+          let i = s, j = e - 1;
+          while (i <= j) { const b = Math.min(BINS - 1, (cen[ids[i] * 3 + ax] - c0) * k | 0); if (b <= best) i++; else { const t = ids[i]; ids[i] = ids[j]; ids[j] = t; j--; } }
+          mid = i; if (mid === s || mid === e) mid = (s + e) >> 1;
+        }
+        const L = nodes++; split(s, mid, L, depth + 1);
+        const R = nodes++; split(mid, e, R, depth + 1);
+        nl[node] = R; nc[node] = -1;
+      }
+      if (N) split(0, N, 0, 0); else { nl[0] = 0; nc[0] = 0; nb.fill(0, 0, 6); }
+      const tv = new Float32Array(N * 9), tn = new Float32Array(N * 3), ta = new Float32Array(N * 3);   // in tree order: a corner and two edges; the face's normal; its colour
+      for (let k = 0; k < N; k++) {
+        const i = ids[k], s0 = i * 9, d = k * 9;
+        const ax = src[s0], ay = src[s0 + 1], az = src[s0 + 2], e1x = src[s0 + 3] - ax, e1y = src[s0 + 4] - ay, e1z = src[s0 + 5] - az, e2x = src[s0 + 6] - ax, e2y = src[s0 + 7] - ay, e2z = src[s0 + 8] - az;
+        tv[d] = ax; tv[d + 1] = ay; tv[d + 2] = az; tv[d + 3] = e1x; tv[d + 4] = e1y; tv[d + 5] = e1z; tv[d + 6] = e2x; tv[d + 7] = e2y; tv[d + 8] = e2z;
+        let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; const l = Math.hypot(nx, ny, nz) || 1;
+        tn[k * 3] = nx / l; tn[k * 3 + 1] = ny / l; tn[k * 3 + 2] = nz / l;
+        ta[k * 3] = alb[i * 3]; ta[k * 3 + 1] = alb[i * 3 + 1]; ta[k * 3 + 2] = alb[i * 3 + 2];
+      }
+      // room lights, found through a coarse grid
+      const L = m.lights || new Float32Array(0), nL = L.length / 8 | 0, CELL = 500, grid = new Map();
+      for (let j = 0; j < nL; j++) {
+        const gx = Math.floor(L[j * 8] / CELL), gz = Math.floor(L[j * 8 + 2] / CELL);
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const key = (gx + a) + ',' + (gz + b); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(j); }
+      }
+      // window openings, for sampling the daylight that comes in through them (16 per triangle: corner, two edges, normal, area, middle)
+      const PS = m.portals || new Float32Array(0), nP = PS.length / 9 | 0, P = new Float32Array(nP * 16), pgrid = new Map();
+      for (let j = 0; j < nP; j++) {
+        const s = j * 9, o = j * 16, e1 = [PS[s + 3] - PS[s], PS[s + 4] - PS[s + 1], PS[s + 5] - PS[s + 2]], e2 = [PS[s + 6] - PS[s], PS[s + 7] - PS[s + 1], PS[s + 8] - PS[s + 2]];
+        const cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0], l = Math.hypot(cx, cy, cz);
+        P[o] = PS[s]; P[o + 1] = PS[s + 1]; P[o + 2] = PS[s + 2]; P[o + 3] = e1[0]; P[o + 4] = e1[1]; P[o + 5] = e1[2]; P[o + 6] = e2[0]; P[o + 7] = e2[1]; P[o + 8] = e2[2];
+        P[o + 9] = l ? cx / l : 0; P[o + 10] = l ? cy / l : 0; P[o + 11] = l ? cz / l : 0; P[o + 12] = l / 2;
+        P[o + 13] = PS[s] + (e1[0] + e2[0]) / 3; P[o + 14] = PS[s + 1] + (e1[1] + e2[1]) / 3; P[o + 15] = PS[s + 2] + (e1[2] + e2[2]) / 3;
+        if (!(l > 1e-6)) continue;
+        const gx = Math.floor(P[o + 13] / CELL), gz = Math.floor(P[o + 15] / CELL);
+        for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const key = (gx + a) + ',' + (gz + b); if (!pgrid.has(key)) pgrid.set(key, []); const g = pgrid.get(key); if (g.length < PMAX) g.push(j); }
+      }
+      return {N, nb, nl, nc, tv, tn, ta, L, nL, grid, CELL, P, nP, pgrid, sky: m.sky, nodes};
+    }
+
+    /* ----- rays ----- */
+    const ST = new Int32Array(256), STT = new Float64Array(256);
+    let hitI = -1;
+    function slab(o, ox, oy, oz, ix, iy, iz, tmax) {
+      const nb = S.nb;
+      let t0 = (nb[o] - ox) * ix, t1 = (nb[o + 3] - ox) * ix; if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
+      let u0 = (nb[o + 1] - oy) * iy, u1 = (nb[o + 4] - oy) * iy; if (u0 > u1) { const t = u0; u0 = u1; u1 = t; }
+      if (u0 > t0) t0 = u0; if (u1 < t1) t1 = u1;
+      let v0 = (nb[o + 2] - oz) * iz, v1 = (nb[o + 5] - oz) * iz; if (v0 > v1) { const t = v0; v0 = v1; v1 = t; }
+      if (v0 > t0) t0 = v0; if (v1 < t1) t1 = v1;
+      if (t1 < t0 || t1 < 0 || t0 > tmax) return Infinity;
+      return t0 > 0 ? t0 : 0;
+    }
+    /* the nearest triangle along a ray within tmax: its distance (Infinity if none), and its number in hitI; with any set,
+     * stop at the first one (for shadows) */
+    function trace(ox, oy, oz, dx, dy, dz, tmax, any) {
+      const {nl, nc, tv} = S;
+      if (!S.N) { hitI = -1; return Infinity; }
+      if (Math.abs(dx) < 1e-9) dx = 1e-9; if (Math.abs(dy) < 1e-9) dy = 1e-9; if (Math.abs(dz) < 1e-9) dz = 1e-9;
+      const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+      let best = tmax, node = 0, sp = 0; hitI = -1;
+      if (slab(0, ox, oy, oz, ix, iy, iz, best) === Infinity) return Infinity;
+      for (;;) {
+        const c = nc[node];
+        if (c >= 0) {
+          for (let k = nl[node], ke = k + c; k < ke; k++) {
+            const o = k * 9, e1x = tv[o + 3], e1y = tv[o + 4], e1z = tv[o + 5], e2x = tv[o + 6], e2y = tv[o + 7], e2z = tv[o + 8];
+            const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
+            if (det > -1e-12 && det < 1e-12) continue;
+            const inv = 1 / det, sx = ox - tv[o], sy = oy - tv[o + 1], sz = oz - tv[o + 2], u = (sx * px + sy * py + sz * pz) * inv;
+            if (u < 0 || u > 1) continue;
+            const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (dx * qx + dy * qy + dz * qz) * inv;
+            if (v < 0 || u + v > 1) continue;
+            const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+            if (t > 1e-3 && t < best) { best = t; hitI = k; if (any) return t; }
+          }
+        } else {
+          let a = node + 1, b = nl[node], ta = slab(a * 6, ox, oy, oz, ix, iy, iz, best), tb = slab(b * 6, ox, oy, oz, ix, iy, iz, best);
+          if (ta > tb) { const t = a; a = b; b = t; const u = ta; ta = tb; tb = u; }
+          if (ta !== Infinity) { if (tb !== Infinity) { ST[sp] = b; STT[sp++] = tb; } node = a; continue; }
+        }
+        for (;;) { if (!sp) return hitI < 0 ? Infinity : best; sp--; if (STT[sp] < best) { node = ST[sp]; break; } }
+      }
+    }
+    const blocked = (ox, oy, oz, dx, dy, dz, d) => trace(ox, oy, oz, dx, dy, dz, d, true) !== Infinity;
+
+    /* ----- light ----- */
+    let seed = 1;
+    const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+    let Ox = 0, Oy = 0, Oz = 0;   // results of the functions below
+    function around(nx, ny, nz, x, y, z) {   // (x, y, z) in a frame whose z is the normal
+      const sg = nz >= 0 ? 1 : -1, a = -1 / (sg + nz), b = nx * ny * a;
+      Ox = (1 + sg * nx * nx * a) * x + b * y + nx * z; Oy = sg * b * x + (sg + ny * ny * a) * y + ny * z; Oz = -sg * nx * x - ny * y + nz * z;
+    }
+    function cosine(nx, ny, nz) { const r1 = rnd(), r2 = rnd(), f = 2 * PI * r1, r = Math.sqrt(r2); around(nx, ny, nz, Math.cos(f) * r, Math.sin(f) * r, Math.sqrt(1 - r2)); }
+    function skyAt(dx, dy, dz, disk) {   // light from the sky (or the ground below the horizon) along a direction
+      const k = S.sky;
+      if (dy < 0) { Ox = k.gr; Oy = k.gg; Oz = k.gb; return; }
+      const t = Math.pow(dy, .45), sd = dx * k.sx + dy * k.sy + dz * k.sz, glow = k.on && sd > 0 ? Math.pow(sd, 10) * .5 + Math.pow(sd, 120) * 2 : 0;
+      Ox = k.hr + (k.zr - k.hr) * t + glow * k.cr * .1; Oy = k.hg + (k.zg - k.hg) * t + glow * k.cg * .1; Oz = k.hb + (k.zb - k.hb) * t + glow * k.cb * .1;
+      if (disk && k.on && sd > k.cosDisk) { Ox += k.cr * k.diskL; Oy += k.cg * k.diskL; Oz += k.cb * k.diskL; }
+    }
+    function direct(px, py, pz, nx, ny, nz, sunOnly) {   // light arriving straight from the sun and the room lights: irradiance
+      const k = S.sky; let er = 0, eg = 0, eb = 0;
+      const ox = px + nx * EPS, oy = py + ny * EPS, oz = pz + nz * EPS;
+      if (k.on) {
+        const c = nx * k.sx + ny * k.sy + nz * k.sz;
+        if (c > 0) {
+          const r1 = rnd(), r2 = rnd(), f = 2 * PI * r1, r = Math.sqrt(r2) * k.tanDisk;   // a point on the sun's disk, for soft edges
+          around(k.sx, k.sy, k.sz, Math.cos(f) * r, Math.sin(f) * r, 1);
+          const l = Math.hypot(Ox, Oy, Oz), dx = Ox / l, dy = Oy / l, dz = Oz / l;
+          if (!blocked(ox, oy, oz, dx, dy, dz, 1e7)) { er += k.cr * c; eg += k.cg * c; eb += k.cb * c; }
+        }
+      }
+      if (S.nL && !sunOnly) {   // one room light, picked by how much it could add here
+        const list = S.grid.get(Math.floor(px / S.CELL) + ',' + Math.floor(pz / S.CELL));
+        if (list) {
+          const L = S.L; let sum = 0; const w = WL; let m = 0;
+          for (let q = 0; q < list.length && m < 64; q++) {
+            const j = list[q] * 8, dx = L[j] - px, dy = L[j + 1] - py, dz = L[j + 2] - pz, d2 = dx * dx + dy * dy + dz * dz;
+            const v = (L[j + 3] + L[j + 4] + L[j + 5]) / Math.max(d2, 2500) * (dx * nx + dy * ny + dz * nz > -20 ? 1 : 0);
+            w[m] = v; WJ[m++] = list[q]; sum += v;
+          }
+          if (sum > 0) {
+            let x = rnd() * sum, q = 0; while (q < m - 1 && x > w[q]) { x -= w[q]; q++; }
+            const j = WJ[q] * 8, pdf = w[q] / sum, rad = L[j + 6];
+            const u1 = rnd() * 2 - 1, u2 = rnd() * 2 * PI, s = Math.sqrt(1 - u1 * u1);   // a point on the lamp
+            const lx = L[j] + rad * s * Math.cos(u2) - px, ly = L[j + 1] + rad * u1 - py, lz = L[j + 2] + rad * s * Math.sin(u2) - pz, d2 = lx * lx + ly * ly + lz * lz, d = Math.sqrt(d2);
+            const c = (lx * nx + ly * ny + lz * nz) / d;
+            if (c > 0 && d > 1 && !blocked(ox, oy, oz, lx / d, ly / d, lz / d, d - 1)) {
+              const f = c / Math.max(d2, 400) / pdf; er += L[j + 3] * f; eg += L[j + 4] * f; eb += L[j + 5] * f;
+            }
+          }
+        }
+      }
+      if (S.nP && k.portals && !sunOnly) {   // the sky through one window, picked by how big it looks from here
+        const list = S.pgrid.get(Math.floor(px / S.CELL) + ',' + Math.floor(pz / S.CELL));
+        if (list) {
+          const P = S.P; let sum = 0;
+          for (let q = 0; q < list.length; q++) {   // every listed window can be picked, so the light through it is never counted twice (see incoming)
+            const j = list[q] * 16, dx = P[j + 13] - px, dy = P[j + 14] - py, dz = P[j + 15] - pz, d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2) || 1;
+            const v = P[j + 12] / Math.max(d2, 2500) * (Math.max(0, (dx * nx + dy * ny + dz * nz) / d) + .05) * (Math.abs(dx * P[j + 9] + dy * P[j + 10] + dz * P[j + 11]) / d + .05);
+            PW[q] = v; sum += v;
+          }
+          if (sum > 0) {
+            let x = rnd() * sum, q = 0; while (q < list.length - 1 && x > PW[q]) { x -= PW[q]; q++; }
+            const j = list[q] * 16, pdf = PW[q] / sum, r1 = Math.sqrt(rnd()), r2 = rnd(), a = r1 * (1 - r2), b = r1 * r2;
+            const lx = P[j] + P[j + 3] * a + P[j + 6] * b - px, ly = P[j + 1] + P[j + 4] * a + P[j + 7] * b - py, lz = P[j + 2] + P[j + 5] * a + P[j + 8] * b - pz;
+            const d2 = lx * lx + ly * ly + lz * lz, d = Math.sqrt(d2), c = (lx * nx + ly * ny + lz * nz) / d, cp = Math.abs(lx * P[j + 9] + ly * P[j + 10] + lz * P[j + 11]) / d;
+            if (c > 0 && cp > 1e-4 && !blocked(ox, oy, oz, lx / d, ly / d, lz / d, 1e7)) {
+              const f = c * cp * P[j + 12] / Math.max(d2, 400) / pdf;
+              skyAt(lx / d, ly / d, lz / d, false); er += Ox * f; eg += Oy * f; eb += Oz * f;
+            }
+          }
+        }
+      }
+      Ox = er; Oy = eg; Oz = eb;
+    }
+    const WL = new Float64Array(64), WJ = new Int32Array(64), PMAX = 48, PW = new Float64Array(PMAX);
+    function throughWindow(ox, oy, oz, dx, dy, dz, kx, kz) {   // does this ray leave through one of the windows sampled from (kx, kz)?
+      const list = S.pgrid.get(Math.floor(kx / S.CELL) + ',' + Math.floor(kz / S.CELL)); if (!list) return false;
+      const P = S.P;
+      for (let q = 0; q < list.length; q++) {
+        const j = list[q] * 16, e1x = P[j + 3], e1y = P[j + 4], e1z = P[j + 5], e2x = P[j + 6], e2y = P[j + 7], e2z = P[j + 8];
+        const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x, det = e1x * hx + e1y * hy + e1z * hz; if (Math.abs(det) < 1e-12) continue;
+        const f = 1 / det, sx = ox - P[j], sy = oy - P[j + 1], sz = oz - P[j + 2], u = f * (sx * hx + sy * hy + sz * hz); if (u < 0 || u > 1) continue;
+        const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = f * (dx * qx + dy * qy + dz * qz); if (v < 0 || u + v > 1) continue;
+        if (f * (e2x * qx + e2y * qy + e2z * qz) > 0) return true;
+      }
+      return false;
+    }
+    /* light arriving at a point along a direction, after up to depth bounces (direct light at each bounce) */
+    function incoming(ox, oy, oz, dx, dy, dz, depth, disk, kx, kz) {   // (kx, kz): where the first direct() was asked, for its windows
+      let tr = 1, tg = 1, tb = 1, lr = 0, lg = 0, lb = 0;
+      if (kx === undefined) { kx = ox; kz = oz; }
+      for (let b = 0; b < depth; b++) {
+        const t = trace(ox, oy, oz, dx, dy, dz, 1e7, false);
+        if (t === Infinity) {
+          if (!(disk && b === 0) && S.nP && S.sky.portals && throughWindow(ox, oy, oz, dx, dy, dz, kx, kz)) break;   // already counted, by the window sample at the last stop
+          skyAt(dx, dy, dz, disk && b === 0); lr += tr * Ox; lg += tg * Oy; lb += tb * Oz; break;
+        }
+        const k = hitI, hx = ox + dx * t, hy = oy + dy * t, hz = oz + dz * t;
+        let nx = S.tn[k * 3], ny = S.tn[k * 3 + 1], nz = S.tn[k * 3 + 2]; if (nx * dx + ny * dy + nz * dz > 0) { nx = -nx; ny = -ny; nz = -nz; }
+        const ar = S.ta[k * 3], ag = S.ta[k * 3 + 1], ab = S.ta[k * 3 + 2];
+        direct(hx, hy, hz, nx, ny, nz);
+        lr += tr * ar / PI * Ox; lg += tg * ag / PI * Oy; lb += tb * ab / PI * Oz;
+        if (b + 1 === depth) {   // what further bounces would add, roughly: more of the light that reached this spot
+          const f = S.sky.further; lr += tr * ar / PI * Ox * f; lg += tg * ag / PI * Oy * f; lb += tb * ab / PI * Oz * f; break;
+        }
+        tr *= ar; tg *= ag; tb *= ab;
+        cosine(nx, ny, nz); dx = Ox; dy = Oy; dz = Oz; ox = hx + nx * EPS; oy = hy + ny * EPS; oz = hz + nz * EPS; kx = hx; kz = hz; disk = false;
+      }
+      Ox = lr; Oy = lg; Oz = lb;
+    }
+    const clampL = (v, m) => v > m ? m : v;
+    /* one sample for a band of pixels */
+    function job(m) {
+      const {W, y0, y1, pass, cam, alb, nrm, dist, gls} = m, H = m.H, out = new Float32Array((y1 - y0) * W * 9), k = S.sky, MAXL = k.maxL;
+      for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
+        const p = (y - y0) * W + x, q = p * 4, o = p * 9;
+        seed = (Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663) ^ Math.imul(pass + 1, 83492791)) | 1;
+        rnd(); rnd();
+        const sx = ((x + .5 + cam.jx) / W) * 2 - 1, sy = ((y + .5 + cam.jy) / H) * 2 - 1;   // rows run from the bottom
+        let dx = cam.fx + sx * cam.tx * cam.rx + sy * cam.ty * cam.ux, dy = cam.fy + sx * cam.tx * cam.ry + sy * cam.ty * cam.uy, dz = cam.fz + sx * cam.tx * cam.rz + sy * cam.ty * cam.uz;
+        const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
+        const v = dist[q] / 255 + dist[q + 1] / 65025 + dist[q + 2] / 16581375 + dist[q + 3] / 4228250625;
+        let ir = 0, ig = 0, ib = 0, jr = 0, jg = 0, jb = 0, ar = 0, ag = 0, ab = 0;   // i: straight from the lights, j: bounced, a: on top
+        if (v <= 0) {   // nothing there: the sky, or the ground beyond what was drawn
+          if (dy < -1e-4 && cam.ey > 0) {
+            const t = -cam.ey / dy, px = cam.ex + dx * t, pz = cam.ez + dz * t;
+            direct(px, 0, pz, 0, 1, 0, true);   // out here it's open: the sun, and the whole sky
+            ar = k.ga[0] * (Ox / PI + k.sa[0]); ag = k.ga[1] * (Oy / PI + k.sa[1]); ab = k.ga[2] * (Oz / PI + k.sa[2]);
+          } else { skyAt(dx, dy, dz, true); ar = Ox; ag = Oy; ab = Oz; }
+        } else {
+          const d = v * cam.far, px = cam.ex + dx * d, py = cam.ey + dy * d, pz = cam.ez + dz * d;
+          let nx = nrm[q] / 127.5 - 1, ny = nrm[q + 1] / 127.5 - 1, nz = nrm[q + 2] / 127.5 - 1; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+          if (nx * dx + ny * dy + nz * dz > 0) { nx = -nx; ny = -ny; nz = -nz; }
+          let gloss = alb[q + 3] / 255; const metal = gloss > .95;
+          if (!metal && ny > .9 && py > .3 && py < 3) gloss = Math.max(gloss, .12);   // floors have a little sheen
+          direct(px, py, pz, nx, ny, nz); let er = Ox, eg = Oy, eb = Oz;
+          cosine(nx, ny, nz); incoming(px + nx * EPS, py + ny * EPS, pz + nz * EPS, Ox, Oy, Oz, 2, false, px, pz);
+          ir = er / PI; ig = eg / PI; ib = eb / PI; jr = clampL(Ox, MAXL); jg = clampL(Oy, MAXL); jb = clampL(Oz, MAXL);
+          if (ny > .9 && py < .3) {   // the ground: finished here, so it meets the ground beyond without a seam
+            ar = k.ga[0] * (ir + jr); ag = k.ga[1] * (ig + jg); ab = k.ga[2] * (ib + jb); ir = ig = ib = jr = jg = jb = 0; gloss = 0;
+          }
+          const cv = -(nx * dx + ny * dy + nz * dz), fr = Math.pow(1 - Math.max(0, cv), 5);
+          const ks = metal ? .75 : Math.min(.9, gloss * (.3 + 1.7 * fr));
+          if (ks > .005) {   // a glossy reflection: around the mirror direction, tighter the glossier
+            const rx = dx + 2 * cv * nx, ry = dy + 2 * cv * ny, rz = dz + 2 * cv * nz, e = metal ? 300 : 6 + gloss * 500;
+            const r1 = rnd(), r2 = rnd(), ct = Math.pow(r1, 1 / (e + 1)), st = Math.sqrt(1 - ct * ct), f = 2 * PI * r2;
+            around(rx, ry, rz, Math.cos(f) * st, Math.sin(f) * st, ct);
+            let wx = Ox, wy = Oy, wz = Oz; if (wx * nx + wy * ny + wz * nz <= 0) { wx = rx; wy = ry; wz = rz; }
+            incoming(px + nx * EPS, py + ny * EPS, pz + nz * EPS, wx, wy, wz, metal || gloss > .5 ? 2 : 1, true);   // a sheen needs only one bounce
+            const tint = metal ? [alb[q] / 255, alb[q + 1] / 255, alb[q + 2] / 255] : null;
+            ar += ks * clampL(Ox, MAXL * 4) * (tint ? tint[0] * tint[0] : 1); ag += ks * clampL(Oy, MAXL * 4) * (tint ? tint[1] * tint[1] : 1); ab += ks * clampL(Oz, MAXL * 4) * (tint ? tint[2] * tint[2] : 1);
+            ir *= 1 - ks; ig *= 1 - ks; ib *= 1 - ks; jr *= 1 - ks; jg *= 1 - ks; jb *= 1 - ks;
+          }
+          if (S.nL && ny < -.9) {   // the lamps themselves, on the ceiling
+            const list = S.grid.get(Math.floor(px / S.CELL) + ',' + Math.floor(pz / S.CELL));
+            if (list) for (const j of list) { const L = S.L, a = j * 8; if (Math.abs(L[a + 1] + L[a + 7] - py) < 3 && Math.hypot(L[a] - px, L[a + 2] - pz) < 14) { ar += k.lampL[0]; ag += k.lampL[1]; ab += k.lampL[2]; break; } }
+          }
+        }
+        if (gls[q + 3] > 4) {   // window glass in front: a little darker, a little green, and the sky reflected in it
+          let gx = gls[q] / 127.5 - 1, gy = gls[q + 1] / 127.5 - 1, gz = gls[q + 2] / 127.5 - 1; const gl = Math.hypot(gx, gy, gz) || 1; gx /= gl; gy /= gl; gz /= gl;
+          const c = Math.abs(gx * dx + gy * dy + gz * dz), fr = .04 + .96 * Math.pow(1 - c, 5), s = gx * dx + gy * dy + gz * dz;
+          skyAt(dx - 2 * s * gx, dy - 2 * s * gy, dz - 2 * s * gz, true);
+          const T = 1 - fr, tr = T * .9, tg = T * .95, tb = T * .93;
+          ir *= tr; ig *= tg; ib *= tb; jr *= tr; jg *= tg; jb *= tb; ar = ar * tr + fr * Ox; ag = ag * tg + fr * Oy; ab = ab * tb + fr * Oz;
+        }
+        out[o] = ir; out[o + 1] = ig; out[o + 2] = ib; out[o + 3] = jr; out[o + 4] = jg; out[o + 5] = jb; out[o + 6] = ar; out[o + 7] = ag; out[o + 8] = ab;
+      }
+      return out;
+    }
+
+    /* ----- cleaning up noise: an edge-aware blur of the light (not the colours), guided by which way surfaces face, how far
+     * away they are and how noisy each pixel still is, several times at growing spacing. The light that bounces diffusely and
+     * the glossy reflections are cleaned separately. ----- */
+    function denoise(m) {   // three layers, each cleaned on its own terms: straight light, bounced light, and what's on top (reflections, the ground)
+      const {W, H, buf, nrm, dist, n: passes} = m, n = W * H, CH = 3;
+      const SIG = [4, 7, 4], REL = [.02, .12, .02];   // how sure a difference must be before it counts as an edge: bounced light is smooth
+      let a = buf, b = new Float32Array(n * 9);   // buf was handed over, so it's worked on in place
+      const N = new Int8Array(n * 3), Dd = new Float32Array(n), K = [1 / 16, 1 / 4, 3 / 8, 1 / 4, 1 / 16];
+      for (let i = 0; i < n; i++) {
+        const q = i * 4; let x = nrm[q] / 127.5 - 1, y = nrm[q + 1] / 127.5 - 1, z = nrm[q + 2] / 127.5 - 1; const l = Math.hypot(x, y, z) || 1;
+        N[i * 3] = Math.round(x / l * 127); N[i * 3 + 1] = Math.round(y / l * 127); N[i * 3 + 2] = Math.round(z / l * 127);
+        Dd[i] = dist[q] / 255 + dist[q + 1] / 65025 + dist[q + 2] / 16581375 + dist[q + 3] / 4228250625;
+      }
+      const lum = (A, i) => .2126 * A[i] + .7152 * A[i + 1] + .0722 * A[i + 2];
+      // how noisy each pixel is: from how it varied pass to pass, or (with only a few passes) from its neighbours
+      const tv = m.var, spatial = !tv || passes < 4;
+      let V = spatial ? new Float32Array(n * CH) : tv, V2 = new Float32Array(n * CH);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x; if (Dd[i] <= 0) continue;
+        if (!spatial) continue;
+        for (let c = 0; c < CH; c++) {
+          let s = 0, s2 = 0, k = 0;
+          for (let v = -2; v <= 2; v++) { const yy = y + v; if (yy < 0 || yy >= H) continue; for (let u = -2; u <= 2; u++) { const xx = x + u; if (xx < 0 || xx >= W) continue; const j = yy * W + xx; if (Dd[j] <= 0) continue; const l = lum(a, j * 9 + c * 3); s += l; s2 += l * l; k++; } }
+          V[i * CH + c] = k > 1 ? Math.max(0, s2 / k - (s / k) * (s / k)) : 0;
+        }
+      }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {   // the estimate itself is noisy: smooth it a little
+        const i = y * W + x; let s0 = 0, s1 = 0, s2 = 0, sw = 0;
+        for (let v = -1; v <= 1; v++) { const yy = y + v; if (yy < 0 || yy >= H) continue; for (let u = -1; u <= 1; u++) { const xx = x + u; if (xx < 0 || xx >= W) continue; const j = yy * W + xx; if (Dd[j] <= 0) continue; const w = K[u + 2] * K[v + 2]; s0 += V[j * 3] * w; s1 += V[j * 3 + 1] * w; s2 += V[j * 3 + 2] * w; sw += w; } }
+        V2[i * 3] = sw ? s0 / sw : 0; V2[i * 3 + 1] = sw ? s1 / sw : 0; V2[i * 3 + 2] = sw ? s2 / sw : 0;
+      }
+      { const tt = V; V = V2; V2 = tt; }
+      const ex = x => 1 / (1 + x * (1 + x * (.5 + x * .1666667)));   // close enough to e^-x for weights, and much quicker
+      const KK = new Float64Array(25); for (let v = 0; v < 5; v++) for (let u = 0; u < 5; u++) KK[v * 5 + u] = K[u] * K[v];
+      const Lm = new Float32Array(n * 3);
+      for (let it = 0, step = 1; it < 5; it++, step *= 2) {
+        for (let i = 0; i < n; i++) { const i9 = i * 9; Lm[i * 3] = lum(a, i9); Lm[i * 3 + 1] = lum(a, i9 + 3); Lm[i * 3 + 2] = lum(a, i9 + 6); }
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const i = y * W + x, d0 = Dd[i], i9 = i * 9, i3 = i * 3;
+          if (d0 <= 0) { for (let c = 0; c < 9; c++) b[i9 + c] = a[i9 + c]; V2[i3] = V[i3]; V2[i3 + 1] = V[i3 + 1]; V2[i3 + 2] = V[i3 + 2]; continue; }
+          const nx = N[i3] / 16129, ny = N[i3 + 1] / 16129, nz = N[i3 + 2] / 16129;   // 127 squared: the dot below comes out from -1 to 1
+          const L0 = Lm[i3], L1 = Lm[i3 + 1], L2 = Lm[i3 + 2];
+          const s0 = 1 / (SIG[0] * Math.sqrt(V[i3]) + REL[0] * L0 + 1e-4), s1 = 1 / (SIG[1] * Math.sqrt(V[i3 + 1]) + REL[1] * L1 + 1e-4), s2 = 1 / (SIG[2] * Math.sqrt(V[i3 + 2]) + REL[2] * L2 + 1e-4);
+          const dk = 1 / (d0 * .012 * step + 1e-7);
+          let r0 = 0, g0 = 0, b0 = 0, w0 = 0, q0 = 0, r1 = 0, g1 = 0, b1 = 0, w1 = 0, q1 = 0, r2 = 0, g2 = 0, b2 = 0, w2 = 0, q2 = 0;
+          for (let v = -2; v <= 2; v++) {
+            const yy = y + v * step; if (yy < 0 || yy >= H) continue;
+            for (let u = -2; u <= 2; u++) {
+              const xx = x + u * step; if (xx < 0 || xx >= W) continue;
+              const j = yy * W + xx, dj = Dd[j]; if (dj <= 0) continue;
+              const j3 = j * 3, nd = nx * N[j3] + ny * N[j3 + 1] + nz * N[j3 + 2]; if (nd < .8) continue;
+              const dd = Math.abs(dj - d0) * dk; if (dd > 4) continue;
+              const n2 = nd * nd, n4 = n2 * n2, n8 = n4 * n4, wg = KK[(v + 2) * 5 + u + 2] * n8 * n8 * ex(dd), j9 = j * 9;
+              let w = wg * ex(Math.abs(Lm[j3] - L0) * s0);
+              r0 += a[j9] * w; g0 += a[j9 + 1] * w; b0 += a[j9 + 2] * w; w0 += w; q0 += w * w * V[j3];
+              w = wg * ex(Math.abs(Lm[j3 + 1] - L1) * s1);
+              r1 += a[j9 + 3] * w; g1 += a[j9 + 4] * w; b1 += a[j9 + 5] * w; w1 += w; q1 += w * w * V[j3 + 1];
+              w = wg * ex(Math.abs(Lm[j3 + 2] - L2) * s2);
+              r2 += a[j9 + 6] * w; g2 += a[j9 + 7] * w; b2 += a[j9 + 8] * w; w2 += w; q2 += w * w * V[j3 + 2];
+            }
+          }
+          // the centre always counts, so every weight sum is above zero
+          b[i9] = r0 / w0; b[i9 + 1] = g0 / w0; b[i9 + 2] = b0 / w0; V2[i3] = q0 / (w0 * w0);
+          b[i9 + 3] = r1 / w1; b[i9 + 4] = g1 / w1; b[i9 + 5] = b1 / w1; V2[i3 + 1] = q1 / (w1 * w1);
+          b[i9 + 6] = r2 / w2; b[i9 + 7] = g2 / w2; b[i9 + 8] = b2 / w2; V2[i3 + 2] = q2 / (w2 * w2);
+        }
+        let tt = a; a = b; b = tt; tt = V; V = V2; V2 = tt;
+      }
+      return a;
+    }
+
+    self.onmessage = e => {
+      const m = e.data;
+      try {
+        if (m.type === 'scene') { const t0 = Date.now(); S = build(m); self.postMessage({type: 'ready', ms: Date.now() - t0, nodes: S.nodes}); }
+        else if (m.type === 'job') { const out = job(m); self.postMessage({type: 'done', id: m.id, y0: m.y0, y1: m.y1, pass: m.pass, out}, [out.buffer]); }
+        else if (m.type === 'denoise') { const out = denoise(m); self.postMessage({type: 'denoised', id: m.id, out}, [out.buffer]); }
+        else if (m.type === 'ray') {
+          const t = trace(m.o[0], m.o[1], m.o[2], m.d[0], m.d[1], m.d[2], m.max || 1e9, false), k = hitI;
+          self.postMessage(t === Infinity ? {type: 'ray', id: m.id, t: -1} : {type: 'ray', id: m.id, t, n: [S.tn[k * 3], S.tn[k * 3 + 1], S.tn[k * 3 + 2]], tag: S.ta[k * 3]});
+        }
+      } catch (err) { self.postMessage({type: 'error', id: m && m.id, message: String(err && err.message || err)}); }
+    };
+  }
+
+  /* the four times of day: the sun (degrees above the horizon, and its bearing from the way the camera looks, clockwise), how strong and
+   * what colour it is, the sky overhead and at the horizon, the room lights (0 off, 1 full), and how bright the picture is made */
+  const LOOKS = {
+    morning: {sun: [20, -140], sunC: [1, .82, .64], sunI: 3.2, zen: [.3, .48, .8], hor: [.92, .86, .78], skyI: .22, lamps: 0, lampC: [1, .72, .45], key: .16, wb: .45},
+    midday: {sun: [55, 145], sunC: [1, .97, .92], sunI: 3.6, zen: [.28, .48, .9], hor: [.78, .85, .95], skyI: .26, lamps: 0, lampC: [1, .72, .45], key: .16, wb: .8},
+    evening: {sun: [10, 115], sunC: [1, .58, .32], sunI: 2.6, zen: [.22, .27, .48], hor: [.98, .62, .42], skyI: .16, lamps: .6, lampC: [1, .72, .45], key: .15, wb: .3},
+    night: {sun: null, sunC: [0, 0, 0], sunI: 0, zen: [.03, .04, .09], hor: [.06, .07, .12], skyI: .22, lamps: 1, lampC: [1, .72, .45], key: .11, wb: .45},
+  };
+  const LAMP_I = 16000, LAMP_DROP = 10, ALBEDO = .85, FURTHER = .8;   // FURTHER: bounces past the last one traced, as a share of its light   // a room light's strength, and how far below the ceiling it hangs (cm)
+  let workerURL = null;
+  function makeWorker() {   // a render worker from renderWorker's own text; null where workers can't be made
+    if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return null;
+    try {
+      if (!workerURL) workerURL = URL.createObjectURL(new Blob(['(' + renderWorker.toString() + ')(self);'], {type: 'text/javascript'}));
+      return new Worker(workerURL);
+    } catch (e) { return null; }
+  }
+  function inlineWorker() {   // the same work on the page itself, a band at a time, for browsers without workers
+    let dead = false;
+    const w = {onmessage: null, onerror: null, postMessage(m) { setTimeout(() => { if (!dead && inner.onmessage) inner.onmessage({data: m}); }, 0); }, terminate() { dead = true; }};
+    const inner = {onmessage: null, postMessage(m) { setTimeout(() => { if (!dead && w.onmessage) w.onmessage({data: m}); }, 0); }};
+    renderWorker(inner);
+    return w;
+  }
+
   function create(host, model, options) {
     const o = Object.assign({furniture: true, people: true, labels: true, units: 'm'}, options || {});
     const canvas = document.createElement('canvas');
-    canvas.className = 'v3dcanvas'; canvas.tabIndex = -1; canvas.setAttribute('aria-label', '3D preview of the floor plan');
+    canvas.className = 'v3dcanvas'; canvas.tabIndex = -1; canvas.setAttribute('aria-label', '3D view of the floor plan');
     const labelBox = document.createElement('div'); labelBox.className = 'v3dlabels';
     const spot = document.createElement('div'); spot.className = 'v3dspot'; spot.hidden = true;   // where a click would walk to
     host.append(canvas, labelBox, spot);
@@ -1639,7 +2308,8 @@
     const ptrs = new Map(); let mode = null, pinch0 = null, press = null, lastTap = null, gesture = null;
     /* two ways to look: the overview orbits a point ('orbit'); walking puts your eyes 1.6 m above the floor ('walk') */
     let nav = 'orbit', walk = null, savedCam = null, fly = null, tween = null, loopRaf = 0, lastT = 0, inTick = false;
-    let blockers = [], rooms2 = [];
+    let blockers = [], rooms2 = [], wallGrid = new Map(), wallBig = [];   // wallGrid: the walls in each SIGHT-sized square of the plan, to see what's in sight; wallBig: walls too big for it
+    const SIGHT = 150;
     const keys = new Set();
 
     const fail = err => { if (failed || destroyed) return; failed = true; counters.errors++; try { console.warn('3D view stopped:', err); } catch (_) {} try { o.onError && o.onError(err); } catch (_) {} };
@@ -1660,7 +2330,8 @@
       gl.deleteShader(vs); gl.deleteShader(fs);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('3D program failed: ' + gl.getProgramInfoLog(prog));
       loc = {P: gl.getAttribLocation(prog, 'aP'), N: gl.getAttribLocation(prog, 'aN'), C: gl.getAttribLocation(prog, 'aC'),
-        M: gl.getUniformLocation(prog, 'uM'), L: gl.getUniformLocation(prog, 'uL'), F: gl.getUniformLocation(prog, 'uFlat'), A: gl.getUniformLocation(prog, 'uA')};
+        M: gl.getUniformLocation(prog, 'uM'), L: gl.getUniformLocation(prog, 'uL'), F: gl.getUniformLocation(prog, 'uFlat'), A: gl.getUniformLocation(prog, 'uA'),
+        O: gl.getUniformLocation(prog, 'uOut'), E: gl.getUniformLocation(prog, 'uE'), Far: gl.getUniformLocation(prog, 'uFar'), Gr: gl.getUniformLocation(prog, 'uGr')};
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       pp = null; try { pp = panelProgram(gl, shader); } catch (e) { pp = null; try { console.warn('3D wall panels are off:', e); } catch (_) {} }   // without it, walls show plain
     }
@@ -1675,7 +2346,7 @@
       if (rk) {
         if (texs.has(rk)) return texs.get(rk);
         if (lost) return null;
-        try { const t = reliefTexture(gl, reliefMap(fin.type, fin.w, fin.h, fin.depth), pp && pp.aniso); texs.set(rk, t); return t; } catch (e) { return null; }
+        try { const t = reliefTexture(gl, reliefFor(fin), pp && pp.aniso); texs.set(rk, t); return t; } catch (e) { return null; }
       }
       const key = picKey(fin); if (!key) return null;
       if (texs.has(key)) return texs.get(key);
@@ -1707,20 +2378,78 @@
     }
     /* what you can't walk through: walls, and windows (doorways and openings stay open) */
     function buildBlockers() {
-      blockers = []; rooms2 = [];
-      const addPoly = pts => {
+      blockers = []; rooms2 = []; wallGrid = new Map(); wallBig = [];
+      const addPoly = (pts, wall) => {
         const q = (pts || []).filter(p => p && isFinite(p.x) && isFinite(p.y)).map(p => ({x: +p.x, y: +p.y})); if (q.length < 3) return;
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of q) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
-        blockers.push({q, x0, x1, y0, y1});
+        const b = {q, x0, x1, y0, y1}; blockers.push(b);
+        if (!wall) return;
+        const i0 = Math.floor(x0 / SIGHT), i1 = Math.floor(x1 / SIGHT), j0 = Math.floor(y0 / SIGHT), j1 = Math.floor(y1 / SIGHT);
+        if ((i1 - i0 + 1) * (j1 - j0 + 1) > 400) { wallBig.push(b); return; }   // a long slanting wall: checked every time instead
+        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i + ',' + j; if (!wallGrid.has(k)) wallGrid.set(k, []); wallGrid.get(k).push(b); }
       };
-      for (const w of model.walls || []) for (const part of w.parts || []) addPoly(part.poly);
-      for (const op of model.openings || []) if (op.type === 'window') addPoly(op.quad);
+      for (const w of model.walls || []) for (const part of w.parts || []) addPoly(part.poly, true);
+      for (const op of model.openings || []) if (op.type === 'window') addPoly(op.quad, false);   // you can't walk through a window, but you can see through it
       for (const r of model.rooms || []) {
         const pts = (r.pts || []).filter(p => p && isFinite(p.x) && isFinite(p.y)); if (pts.length < 3) continue;
         rooms2.push({pts, area: Math.abs(area2(pts)), label: r.label && isFinite(r.label.x) && isFinite(r.label.y) ? r.label : null});
       }
     }
+    /* ----- painting from the 3D view: what's under the pointer (a wall, a room's floor, or something else), and a highlight
+     * the editor puts on the wall faces a click would change ----- */
+    let painting = false, picker = null, hl = null, hoverRaf = 0, hoverAt = null;
+    function buildPicker() {   // the surfaces you can point at, tagged 1 for walls (and their panels), 2 for floors, 0 for the rest
+      const sd = scene.solid.data, nS = scene.solid.count / 3 | 0, rg = scene.ranges || {walls: 0, floors: 0};
+      let nT = nS; for (const c of scene.covers || []) nT += c.count / 3 | 0;
+      const pos = new Float32Array(nT * 9), tag = new Float32Array(nT * 3); let k = 0;
+      for (let i = 0; i < nS; i++, k++) {
+        for (let j = 0; j < 3; j++) { const s = (i * 3 + j) * 10; pos[k * 9 + j * 3] = sd[s]; pos[k * 9 + j * 3 + 1] = sd[s + 1]; pos[k * 9 + j * 3 + 2] = sd[s + 2]; }
+        tag[k * 3] = i * 3 < rg.walls ? 1 : i * 3 < rg.floors ? 2 : 0;
+      }
+      for (const c of scene.covers || []) {
+        const d = c.data, n = c.count / 3 | 0;
+        for (let i = 0; i < n; i++, k++) { for (let j = 0; j < 3; j++) { const s = (i * 3 + j) * 12; pos[k * 9 + j * 3] = d[s]; pos[k * 9 + j * 3 + 1] = d[s + 1]; pos[k * 9 + j * 3 + 2] = d[s + 2]; } tag[k * 3] = 1; }
+      }
+      const out = [], self = {postMessage: m => out.push(m)}; renderWorker(self);
+      self.onmessage({data: {type: 'scene', pos, alb: tag, lights: new Float32Array(0), portals: new Float32Array(0), sky: {}}});
+      return {ask(o3, d3) { out.length = 0; self.onmessage({data: {type: 'ray', id: 0, o: o3, d: d3}}); return out[0]; }};
+    }
+    function pickAt(sx, sy) {   // {kind: 'wall' | 'floor' | 'other', p, n (toward you)}, or null for the sky
+      if (!scene || !isFinite(sx) || !isFinite(sy)) return null;
+      if (!picker) picker = buildPicker();
+      const ray = rayAt(sx, sy, viewNow()), r = picker.ask(ray.o, ray.d);
+      if (!r || r.t < 0 || r.type !== 'ray') return null;
+      let n = r.n; if (n[0] * ray.d[0] + n[1] * ray.d[1] + n[2] * ray.d[2] > 0) n = [-n[0], -n[1], -n[2]];
+      return {kind: r.tag === 1 ? 'wall' : r.tag === 2 ? 'floor' : 'other', p: [ray.o[0] + ray.d[0] * r.t, ray.o[1] + ray.d[1] * r.t, ray.o[2] + ray.d[2] * r.t], n};
+    }
+    function setHighlight(h) {   // h: {quads: [[[x, y, z] x4], ...], fill: '#rrggbb', line: '#rrggbb'}, or null
+      if (hl && !lost) { gl.deleteBuffer(hl.f); gl.deleteBuffer(hl.l); }
+      hl = null;
+      if (h && h.quads && h.quads.length && !lost) {
+        const fc = hex(h.fill || '#ffffff'), lc = hex(h.line || '#1f7fc0'), F = [], Lw = [];
+        const v = (A, p, c, a) => A.push(p[0], p[1], p[2], 0, 1, 0, c[0], c[1], c[2], a);
+        for (const q of h.quads) {
+          if (!Array.isArray(q) || q.length !== 4 || !q.every(p => Array.isArray(p) && p.length === 3 && p.every(isFinite))) continue;
+          for (const i of [0, 1, 2, 0, 2, 3]) v(F, q[i], fc, .55);
+          for (let i = 0; i < 4; i++) { v(Lw, q[i], lc, 1); v(Lw, q[(i + 1) % 4], lc, 1); }
+        }
+        if (F.length) {
+          const f = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, f); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(F), gl.STATIC_DRAW);
+          const l = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, l); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Lw), gl.STATIC_DRAW);
+          hl = {f, l, nf: F.length / 10, nl: Lw.length / 10};
+        }
+      }
+      requestDraw();
+    }
+    const hoverNow = () => {   // tell the editor what's under the pointer (once a frame at most)
+      hoverRaf = 0; if (!painting || destroyed || !o.onPaintHover) return;
+      try { o.onPaintHover(hoverAt ? {x: hoverAt.x, y: hoverAt.y, hit: pickAt(hoverAt.x, hoverAt.y)} : null); } catch (err) { console.warn('3D view:', err); }
+    };
+    const hover = p => { hoverAt = p; if (!hoverRaf) hoverRaf = requestAnimationFrame(hoverNow); };
+    function setPainting(on) { painting = !!on; host.classList.toggle('painting', painting); if (!painting) { hoverAt = null; setHighlight(null); } else spot.hidden = true; }
+
     function rebuild(m) {
+      picker = null;   // the surfaces changed: point at them afresh
       model = m; scene = buildScene(model, o); if (!lost) upload(); setLabels(); buildBlockers();
       if (!fitted && !scene.empty) fit();
       requestDraw();
@@ -1786,7 +2515,7 @@
       const v = viewNow(), r = limits().r, close = nav === 'walk' || !!fly;
       const near = close ? 4 : clamp(cam.dist * .02, 1, 200), far = (close ? 0 : cam.dist) + r * 8 + 5000;
       const mvp = mul(perspective(v.fov, cssW / cssH, near, far), lookAt(v.e, v.t, [0, 1, 0])); lastMVP = mvp; lastView = v;
-      gl.useProgram(prog); gl.uniformMatrix4fv(loc.M, false, mvp); gl.uniform3fv(loc.L, LIGHT); gl.uniform1f(loc.A, v.amb || 0);   // rooms are lit a little brighter from inside
+      gl.useProgram(prog); gl.uniformMatrix4fv(loc.M, false, mvp); gl.uniform3fv(loc.L, LIGHT); gl.uniform1f(loc.A, v.amb || 0); gl.uniform1f(loc.O, 0);   // rooms are lit a little brighter from inside
       const bind = b => {
         gl.bindBuffer(gl.ARRAY_BUFFER, b);
         gl.enableVertexAttribArray(loc.P); gl.vertexAttribPointer(loc.P, 3, gl.FLOAT, false, 40, 0);
@@ -1811,6 +2540,13 @@
         gl.uniform1f(loc.F, 0); bind(bufs.glass); gl.drawArrays(gl.TRIANGLES, 0, scene.glass.count);
         gl.depthMask(true); gl.disable(gl.BLEND);
       }
+      if (hl) {   // what a click would paint: see-through in the brush's colour, outlined, a little in front of the wall
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+        gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -8);
+        gl.uniform1f(loc.F, 1); bind(hl.f); gl.drawArrays(gl.TRIANGLES, 0, hl.nf);
+        gl.disable(gl.POLYGON_OFFSET_FILL); bind(hl.l); gl.drawArrays(gl.LINES, 0, hl.nl);
+        gl.depthMask(true); gl.disable(gl.BLEND);
+      }
       placeLabels();
     }
     function project(x, y, z) {
@@ -1823,15 +2559,38 @@
       const p = project(x, y, z); if (!p) return null;
       return p.x < -40 || p.y < -20 || p.x > cssW + 40 || p.y > cssH + 20 ? null : p;
     }
-    /* room names: hide any that would overlap one already shown (greedy, with a coarse grid to keep it fast) */
+    /* can you see from one point of the plan to another, at eye level? Walls are in the way; doorways and window glass aren't */
+    function inSight(ax, az, bx, bz) {
+      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / (SIGHT / 4))), seen = new Set();
+      const crosses = (p, q) => {   // does the segment p→q cross the sight line?
+        const d1 = (bx - ax) * (p.y - az) - (bz - az) * (p.x - ax), d2 = (bx - ax) * (q.y - az) - (bz - az) * (q.x - ax);
+        const d3 = (q.x - p.x) * (az - p.y) - (q.y - p.y) * (ax - p.x), d4 = (q.x - p.x) * (bz - p.y) - (q.y - p.y) * (bx - p.x);
+        return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+      };
+      const blocks = b => {
+        if (seen.has(b)) return false; seen.add(b);
+        if (Math.max(ax, bx) < b.x0 || Math.min(ax, bx) > b.x1 || Math.max(az, bz) < b.y0 || Math.min(az, bz) > b.y1) return false;
+        const q = b.q; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if (crosses(q[j], q[i])) return true;
+        return false;
+      };
+      for (const b of wallBig) if (blocks(b)) return false;
+      for (let k = 0; k <= n; k++) {
+        const list = wallGrid.get(Math.floor((ax + dx * k / n) / SIGHT) + ',' + Math.floor((az + dz * k / n) / SIGHT)); if (!list) continue;
+        for (const b of list) if (blocks(b)) return false;
+      }
+      return true;
+    }
+    /* room names: hide any that would overlap one already shown (greedy, with a coarse grid to keep it fast); when walking, also
+     * any behind a wall */
     function placeLabels() {
       if (!o.labels) return;
+      const walking = nav === 'walk' && walk;
       const cell = 80, grid = new Map(), key = (i, j) => i + ',' + j;
       const cells = r => { const out = []; for (let i = Math.floor(r[0] / cell); i <= Math.floor(r[2] / cell); i++) for (let j = Math.floor(r[1] / cell); j <= Math.floor(r[3] / cell); j++) out.push(key(i, j)); return out; };
       scene.labels.forEach((l, i) => {
         const el = labelEls[i]; if (!el) return;
         const p = toScreen(l.x, 4, l.y); l.vis = null;
-        if (!p) { el.style.display = 'none'; return; }
+        if (!p || (walking && !inSight(walk.x, walk.z, l.x, l.y))) { el.style.display = 'none'; return; }
         const r = [p.x - l.w / 2 - 3, p.y - 12, p.x + l.w / 2 + 3, p.y + 12], ks = cells(r);
         const clash = ks.some(k => (grid.get(k) || []).some(q => q[0] < r[2] && q[2] > r[0] && q[1] < r[3] && q[3] > r[1]));
         if (clash) { el.style.display = 'none'; return; }
@@ -2003,7 +2762,7 @@
     });
     const onMove = guard(e => {
       const p = at(e);
-      if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse') updateSpot(p.x, p.y); return; }
+      if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse') { if (painting) hover(p); else updateSpot(p.x, p.y); } return; }
       const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, p);
       if (press && press.id === e.pointerId) press.moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
       if (fly) return;
@@ -2024,10 +2783,17 @@
     const onUp = guard(e => {
       const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
       const pr = press;
-      if (pr && pr.id === e.pointerId && e.type === 'pointerup' && !pr.button && pr.moved < 8 && performance.now() - pr.t < 600 && p && !fly) tap(p.x, p.y);
+      if (pr && pr.id === e.pointerId && e.type === 'pointerup' && !pr.button && pr.moved < 8 && performance.now() - pr.t < 600 && p && !fly) {
+        if (painting && o.onPaintTap) {   // a click paints; in Walk, a click on the floor still walks you there
+          const hit = pickAt(p.x, p.y);
+          if (nav === 'walk' && (!hit || hit.kind !== 'wall')) tap(p.x, p.y);
+          else o.onPaintTap({x: p.x, y: p.y, hit, shift: e.shiftKey, alt: e.altKey, touch: e.pointerType !== 'mouse'});
+        } else tap(p.x, p.y);
+      }
+      if (painting && e.pointerType === 'mouse' && p) hover(p);
       if (!ptrs.size) { mode = null; press = null; } else if (ptrs.size === 1) { mode = 'drag'; press = null; }
     });
-    const onLeave = () => { spot.hidden = true; };
+    const onLeave = () => { spot.hidden = true; if (painting) hover(null); };
     const onWheel = guard(e => {
       e.preventDefault(); settle(); if (fly) return;
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), p = at(e);
@@ -2068,7 +2834,7 @@
     });
     const onKeyUp = e => { keys.delete((e.key || '').toLowerCase()); };
     const onBlur = () => keys.clear();
-    const onLost = e => { e.preventDefault(); lost = true; bufs = {}; coverBufs = []; texs.clear(); prog = null; pp = null; try { o.onLost && o.onLost(); } catch (_) {} };
+    const onLost = e => { e.preventDefault(); hl = null; picker = null; if (rjob) { const j = rjob; j.abort(); j.fail(new Error('The browser reset the graphics, so the render stopped.')); } lost = true; bufs = {}; coverBufs = []; texs.clear(); prog = null; pp = null; try { o.onLost && o.onLost(); } catch (_) {} };
     const onRestored = guard(() => { lost = false; initGL(); upload(); try { o.onRestored && o.onRestored(); } catch (_) {} requestDraw(); });
 
     canvas.addEventListener('pointerdown', onDown);
@@ -2104,8 +2870,281 @@
     try { initGL(); resize(); rebuild(model); if (!cam) fit(); if (o.view) restore(o.view); }
     catch (err) { destroyInternal(); throw err; }
 
+    /* ----- renders: what each pixel shows comes from the live view's own shaders; the light comes from rays traced in workers ----- */
+    let rjob = null;   // the render in progress
+    function render(opts) {
+      if (destroyed || lost || !scene || !cam) throw new Error('The 3D view isn’t ready.');
+      if (rjob) rjob.abort();
+      opts = opts || {};
+      const look = LOOKS[opts.look] || LOOKS.midday, v = viewNow(), walking = nav === 'walk' && !!walk;
+      const asp = Math.max(.3, (cssW || 800) / Math.max(1, cssH || 600)), long = clamp(Math.round(opts.size || 1600), 64, 4096);
+      let W = asp >= 1 ? long : Math.round(long * asp), H = asp >= 1 ? Math.round(long / asp) : long;
+      const cap = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 2048, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048, 4096);
+      if (W > cap || H > cap) { const s = cap / Math.max(W, H); W = Math.floor(W * s); H = Math.floor(H * s); }
+      const r0 = limits().r, near = walking ? 4 : clamp(cam.dist * .02, 1, 200), far = (walking ? 0 : cam.dist) + r0 * 8 + 5000;
+      const target = clamp(Math.round(opts.passes || 64), 1, 4096), budget = opts.budget || 150000;
+      const job = {W, H, look: opts.look || 'midday', passes: 0, target, done: false, stopped: false, aborted: false, t0: performance.now(), ms: 0};
+      // ceilings, when you're standing in the rooms (the overview looks in from above, so it has none)
+      const ceil = new Mesh();
+      if (walking) {
+        for (const r of model.rooms || []) { const hh = +r.ceiling > 0 ? +r.ceiling : (+model.defaultHeight || 250); if (Array.isArray(r.pts)) flat(ceil, r.pts, hh, C.ceiling); }
+        for (let i = 4; i < ceil.v.length; i += 10) ceil.v[i] = -1;   // facing down
+      }
+      // the triangles light can bounce off or be blocked by, with their colours (window glass lets it through)
+      const lin = c => Math.pow(clamp(c, 0, 1), 2.2) * ALBEDO;   // the view's colours are a little brighter than real paint and floors
+      let nT = scene.solid.count / 3 + ceil.count / 3; for (const c of scene.covers || []) nT += c.count / 3;
+      const pos = new Float32Array(nT * 9), alb = new Float32Array(nT * 3); let t = 0;
+      const take = (d, stride, count, col) => {
+        for (let i = 0; i + 2 < count; i += 3, t++) {
+          for (let k = 0; k < 3; k++) { const s = (i + k) * stride; pos[t * 9 + k * 3] = d[s]; pos[t * 9 + k * 3 + 1] = d[s + 1]; pos[t * 9 + k * 3 + 2] = d[s + 2]; }
+          const c = col(i * stride); alb[t * 3] = c[0]; alb[t * 3 + 1] = c[1]; alb[t * 3 + 2] = c[2];
+        }
+      };
+      const sd = scene.solid.data;
+      const gnd = C.renderGround.map(lin);
+      take(sd, 10, scene.solid.count, s => sd[s + 1] < .3 && sd[s + 11] < .3 && sd[s + 21] < .3 && sd[s + 4] > .9 ? gnd : [lin((sd[s + 6] + sd[s + 16] + sd[s + 26]) / 3), lin((sd[s + 7] + sd[s + 17] + sd[s + 27]) / 3), lin((sd[s + 8] + sd[s + 18] + sd[s + 28]) / 3)]);
+      if (ceil.count) { const cd = new Float32Array(ceil.v); take(cd, 10, ceil.count, () => C.ceiling.map(lin)); }
+      for (const c of scene.covers || []) {
+        const f1 = hex(c.fin.col || '#cccccc').map(lin), f2 = hex(c.fin.col2 || c.fin.col || '#cccccc').map(lin), d = c.data;
+        take(d, 12, c.count, s => (d[s + 8] === 1 || d[s + 8] === 3 ? f2 : f1));
+      }
+      // the room lights: one for about every 14 m² of floor, just under the ceiling
+      const lamps = [];
+      if (look.lamps > 0) for (const r of model.rooms || []) {
+        const pts = (r.pts || []).filter(p => p && isFinite(p.x) && isFinite(p.y)); if (pts.length < 3) continue;
+        const hh = (+r.ceiling > 0 ? +r.ceiling : (+model.defaultHeight || 250)) - LAMP_DROP, A = Math.abs(area2(pts)) / 2;
+        const ins = (x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i].y > y) !== (pts[j].y > y) && x < (pts[j].x - pts[i].x) * (y - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) c = !c; return c; };
+        const n = Math.max(1, Math.round(A / 140000)), sp = Math.sqrt(A / n);
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+        const here = [];
+        for (let y = y0 + sp / 2; y < y1; y += sp) for (let x = x0 + sp / 2; x < x1; x += sp) if (ins(x, y)) here.push([x, y]);
+        if (!here.length) { const l = r.label && isFinite(r.label.x) ? [r.label.x, r.label.y] : [(x0 + x1) / 2, (y0 + y1) / 2]; if (ins(l[0], l[1])) here.push(l); }
+        for (const [x, y] of here) lamps.push(x, hh, y, look.lampC[0] * look.lamps * LAMP_I, look.lampC[1] * look.lamps * LAMP_I, look.lampC[2] * look.lamps * LAMP_I, 9, LAMP_DROP);
+      }
+      job.lamps = lamps.length / 8;
+      // the sun and sky
+      // where the camera is, for the workers to point a ray through each pixel
+      const e = v.e, f0 = [v.t[0] - e[0], v.t[1] - e[1], v.t[2] - e[2]], fl = Math.hypot(...f0) || 1, fw = f0.map(x => x / fl);
+      let rt = [-fw[2], 0, fw[0]]; const rl = Math.hypot(...rt); rt = rl > 1e-9 ? rt.map(x => x / rl) : [1, 0, 0];
+      const up = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]], ty = Math.tan(v.fov / 2), tx = ty * W / H;
+      const camBase = {ex: e[0], ey: e[1], ez: e[2], fx: fw[0], fy: fw[1], fz: fw[2], rx: rt[0], ry: rt[1], rz: rt[2], ux: up[0], uy: up[1], uz: up[2], tx, ty, far};
+      // the sun: plans have no north, so it's placed for the picture, to one side of the way you're looking and a little behind
+      const el = look.sun ? look.sun[0] * Math.PI / 180 : 0, rel = look.sun ? look.sun[1] * Math.PI / 180 : 0;
+      const fh = [rt[2], -rt[0]];   // straight ahead, along the ground
+      const hx = Math.cos(rel) * fh[0] + Math.sin(rel) * rt[0], hz = Math.cos(rel) * fh[1] + Math.sin(rel) * rt[2];
+      const sx = hx * Math.cos(el), sy = Math.sin(el), sz = hz * Math.cos(el);
+      const sun = look.sun ? look.sunC.map(c => c * look.sunI) : [0, 0, 0], zen = look.zen.map(c => c * look.skyI), hor = look.hor.map(c => c * look.skyI);
+      const ga = gnd;   // the same as the ground that's drawn, so the two meet without a seam
+      const skyAvg = [0, 1, 2].map(i => (zen[i] * .4 + hor[i] * .6));
+      const gr = [0, 1, 2].map(i => ga[i] / Math.PI * (sun[i] * Math.max(0, sy) + (zen[i] + hor[i]) / 2 * Math.PI));
+      const sky = {sa: skyAvg, further: FURTHER, portals: look.sun ? 1 : 0, on: !!look.sun, sx, sy, sz, cr: sun[0], cg: sun[1], cb: sun[2], zr: zen[0], zg: zen[1], zb: zen[2], hr: hor[0], hg: hor[1], hb: hor[2],
+        gr: gr[0], gg: gr[1], gb: gr[2], ga, cosDisk: Math.cos(.012), tanDisk: Math.tan(.012), diskL: 60, amb: skyAvg.map(c => c * .35 + look.lamps * .02),
+        lampL: look.lampC.map(c => c * look.lamps * 14), maxL: 2 + (look.sun ? look.sunI : 0) + look.lamps * 4};
+      // the buffers each pass is drawn into
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, W, H);
+      const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, rb);
+      const okFB = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+      let ceilBuf = null;
+      if (ceil.count) { ceilBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ceilBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ceil.v), gl.STATIC_DRAW); }
+      const freeGL = () => { if (!lost) { gl.deleteFramebuffer(fbo); gl.deleteRenderbuffer(rb); gl.deleteTexture(tex); if (ceilBuf) gl.deleteBuffer(ceilBuf); } };
+      if (!okFB) { freeGL(); throw new Error('This browser can’t draw the picture off screen.'); }
+      const view0 = mul(perspective(v.fov, W / H, near, far), lookAt(v.e, v.t, [0, 1, 0]));
+      function gpass(jx, jy) {   // one jittered look at the scene: colour (and gloss), normal, distance, glass
+        const T = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -2 * jx / W, -2 * jy / H, 0, 1]), mvp = mul(T, view0), out = {};
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(true, true, true, true);
+        const bind = b => {
+          gl.bindBuffer(gl.ARRAY_BUFFER, b);
+          gl.enableVertexAttribArray(loc.P); gl.vertexAttribPointer(loc.P, 3, gl.FLOAT, false, 40, 0);
+          gl.enableVertexAttribArray(loc.N); gl.vertexAttribPointer(loc.N, 3, gl.FLOAT, false, 40, 12);
+          gl.enableVertexAttribArray(loc.C); gl.vertexAttribPointer(loc.C, 4, gl.FLOAT, false, 40, 24);
+        };
+        const opaque = mode => {
+          gl.useProgram(prog); gl.uniformMatrix4fv(loc.M, false, mvp); gl.uniform3fv(loc.L, LIGHT); gl.uniform1f(loc.A, 0); gl.uniform1f(loc.F, 0);
+          gl.uniform1f(loc.O, mode); gl.uniform3fv(loc.E, v.e); gl.uniform1f(loc.Far, far); gl.uniform3fv(loc.Gr, C.renderGround.slice(0, 3));
+          if (bufs.solid) { bind(bufs.solid); gl.drawArrays(gl.TRIANGLES, 0, scene.solid.count); }
+          if (ceilBuf) { bind(ceilBuf); gl.drawArrays(gl.TRIANGLES, 0, ceil.count); }
+          if (pp && coverBufs.length) drawCovers(gl, pp, coverBufs, {mvp, light: LIGHT, amb: 0, eye: v.e, px: 2 * Math.tan(v.fov / 2) / H, out: mode, far});
+          gl.useProgram(prog);
+        };
+        const read = () => { const a = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+        for (const [k, mode] of [['alb', 1], ['nrm', 2], ['dist', 3]]) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); opaque(mode); out[k] = read(); }
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.colorMask(false, false, false, false); opaque(1); gl.colorMask(true, true, true, true);
+        if (bufs.glass) { gl.depthMask(false); gl.uniform1f(loc.O, 4); bind(bufs.glass); gl.drawArrays(gl.TRIANGLES, 0, scene.glass.count); gl.depthMask(true); }
+        out.gls = read();
+        gl.uniform1f(loc.O, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
+        requestDraw();
+        return out;
+      }
+      // what gets added up, pass after pass
+      const n3 = W * H * 3, accA = new Float32Array(n3), accI = new Float32Array(n3), accJ = new Float32Array(n3), accS = new Float32Array(n3), accQ = new Float32Array(n3);   // I: straight light, J: bounced, S: on top, Q: squared brightness of each, for how noisy each pixel is
+      let g0 = null, den = null, denAt = 0, denBusy = false, expo = 0, wb = [1, 1, 1];
+      const out = document.createElement('canvas'); out.width = W; out.height = H; out.className = 'v3drender';
+      const ctx2 = out.getContext('2d'), img = ctx2.createImageData(W, H);
+      // light to screen: a little more contrast around the middle, a filmic curve that rolls off the highlights, then sRGB
+      const LUT = new Uint8ClampedArray(65537);
+      for (let i = 0; i <= 65536; i++) {
+        let L = i / 8192; L = .18 * Math.pow(L / .18, 1.12); L = (L * (2.51 * L + .03)) / (L * (2.43 * L + .59) + .14); L = clamp(L, 0, 1);
+        LUT[i] = Math.round(255 * (L <= .0031308 ? 12.92 * L : 1.055 * Math.pow(L, 1 / 2.4) - .055));
+      }
+      function show() {
+        const n = Math.max(1, job.passes), D = den && denAt > 0 ? den : null, d = img.data;
+        const px = (q, c) => D ? accA[q + c] / n * (D[q * 3 + c] + D[q * 3 + 3 + c]) + D[q * 3 + 6 + c] : (accA[q + c] * (accI[q + c] + accJ[q + c]) / n + accS[q + c]) / n;   // q is pixel*3
+        if (!job.final || !expo) {   // exposure: from the average brightness of what's in the picture (in logs, so a bright window doesn't darken everything)
+          let s = 0, c = 0, lr = 0, lg = 0, lb = 0; const hist = new Uint32Array(256);   // in 1/8ths of a stop, from 2^-24
+          for (let i = 0; i < W * H; i += 5) {
+            const q = i * 3; if (accA[q] + accA[q + 1] + accA[q + 2] <= 0) continue;   // what's in the plan, not the sky or the far ground
+            const y = .2126 * px(q, 0) + .7152 * px(q, 1) + .0722 * px(q, 2); if (y > 1e-6) { const l = Math.log(y); s += l; c++; hist[clamp(Math.floor((l / Math.LN2 + 24) * 8), 0, 255)]++; }
+            if (D) { lr += D[q * 3] + D[q * 3 + 3]; lg += D[q * 3 + 1] + D[q * 3 + 4]; lb += D[q * 3 + 2] + D[q * 3 + 5]; } else { lr += accI[q] + accJ[q]; lg += accI[q + 1] + accJ[q + 1]; lb += accI[q + 2] + accJ[q + 2]; }
+          }
+          // white balance, as a camera would, but only partly, so mornings stay warm and lamplight cosy
+          const ly = .2126 * lr + .7152 * lg + .0722 * lb;
+          if (ly > 0 && lr > 0 && lg > 0 && lb > 0) { wb = [lr, lg, lb].map(v => Math.pow(ly / v, look.wb)); const wy = .2126 * wb[0] + .7152 * wb[1] + .0722 * wb[2]; wb = wb.map(v => v / wy); }
+          let p97 = 0; for (let k = 255, a = 0; k >= 0; k--) { a += hist[k]; if (a >= c * .03) { p97 = Math.pow(2, (k + .5) / 8 - 24); break; } }
+          let ex = c ? look.key / Math.exp(s / c) : 1; if (p97 > 0) ex = Math.min(ex, 1.8 / p97);   // 1.8 comes out just short of white
+          const nx = clamp(isFinite(ex) ? ex : 1, .02, 200); job.tone = {key: c ? look.key / Math.exp(s / c) : 0, cap: p97 > 0 ? 1.8 / p97 : 0, avg: c ? Math.exp(s / c) : 0, p97, wb};
+          expo = expo ? expo + (nx - expo) * (job.passes < 6 ? 1 : .35) : nx;
+        }
+        for (let y = 0; y < H; y++) {
+          const src = (H - 1 - y) * W;   // drawn bottom up, shown top down
+          for (let x = 0; x < W; x++) {
+            const i = src + x, q = i * 3, o = (y * W + x) * 4;
+            const r = LUT[Math.min(65536, Math.max(0, px(q, 0) * expo * wb[0] * 8192 | 0))], g = LUT[Math.min(65536, Math.max(0, px(q, 1) * expo * wb[1] * 8192 | 0))], b = LUT[Math.min(65536, Math.max(0, px(q, 2) * expo * wb[2] * 8192 | 0))];
+            const yy = .299 * r + .587 * g + .114 * b;   // and colours a touch richer
+            d[o] = yy + (r - yy) * 1.08; d[o + 1] = yy + (g - yy) * 1.08; d[o + 2] = yy + (b - yy) * 1.08; d[o + 3] = 255;
+          }
+        }
+        ctx2.putImageData(img, 0, 0);
+      }
+      // the workers
+      const nW = Math.min(clamp((navigator.hardwareConcurrency || 4) - 1, 1, opts.workers || 8), Math.max(1, Math.floor(7e8 / Math.max(1, nT * 160))));   // each worker keeps its own copy of the scene
+      const workers = [], idle = [];
+      let ready = 0, failedW = false, seq = 0;
+      const queue = [], pending = new Map();
+      let bands = 0, bandsDone = 0, cur = null;
+      const ROWS = Math.max(4, Math.ceil(H / (nW * 6)));
+      const sceneMsg = () => ({type: 'scene', pos, alb, lights: new Float32Array(lamps), portals: scene.portals || new Float32Array(0), sky});
+      function startWorkers() {
+        for (let i = 0; i < nW; i++) {
+          let w = opts.inline ? null : makeWorker();
+          if (!w) w = inlineWorker();
+          w.onmessage = ev => onMsg(w, ev.data);
+          w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); onFail(new Error((ev && ev.message) || 'A render worker stopped.')); };
+          workers.push(w);
+          w.postMessage(sceneMsg());
+        }
+      }
+      function onFail(err) {
+        if (job.done || job.aborted || failedW) return; failedW = true;
+        finish(); try { opts.onError && opts.onError(err); } catch (_) {}
+      }
+      function onMsg(w, m) {
+        if (job.aborted) return;
+        if (m.type === 'error') { onFail(new Error(m.message)); return; }
+        if (m.type === 'ready') { ready++; idle.push(w); if (ready === workers.length) nextPass(); else pump(); return; }
+        if (m.type === 'done') {
+          const p = pending.get(m.id); pending.delete(m.id); idle.push(w);
+          if (p && p.pass === job.passes && !job.stopped) {
+            const o = m.out, base = m.y0 * W * 3;
+            for (let i = 0, k = base; i < o.length; i += 9, k += 3) {
+              accI[k] += o[i]; accI[k + 1] += o[i + 1]; accI[k + 2] += o[i + 2]; accJ[k] += o[i + 3]; accJ[k + 1] += o[i + 4]; accJ[k + 2] += o[i + 5]; accS[k] += o[i + 6]; accS[k + 1] += o[i + 7]; accS[k + 2] += o[i + 8];
+              for (let c = 0; c < 3; c++) { const l = .2126 * o[i + c * 3] + .7152 * o[i + c * 3 + 1] + .0722 * o[i + c * 3 + 2]; accQ[k + c] += l * l; }
+            }
+            if (++bandsDone === bands) passDone();
+          }
+          pump(); return;
+        }
+        if (m.type === 'denoised') {
+          idle.push(w); denBusy = false;
+          if (m.id === 'final') { den = m.out; denAt = job.passes; job.denoised = true; show(); end(); return; }
+          if (!job.done) { den = m.out; denAt = job.passes; show(); }
+          pump();
+        }
+      }
+      function pump() {
+        while (idle.length && queue.length && !job.stopped) {
+          const w = idle.shift(), m = queue.shift();
+          pending.set(m.id, m); w.postMessage(m);
+        }
+      }
+      function nextPass() {
+        if (job.stopped || job.aborted) return;
+        const p = job.passes, jx = p ? (((p * .7548776662) % 1) - .5) : 0, jy = p ? (((p * .5698402910) % 1) - .5) : 0;   // spread over the pixel, the same each time
+        let g;
+        try { g = gpass(jx, jy); } catch (err) { onFail(err); return; }
+        if (!g0) g0 = g;
+        for (let i = 0, k = 0; i < W * H * 4; i += 4, k += 3) { accA[k] += lin(g.alb[i] / 255); accA[k + 1] += lin(g.alb[i + 1] / 255); accA[k + 2] += lin(g.alb[i + 2] / 255); }
+        const cam1 = Object.assign({jx, jy}, camBase);
+        bands = 0; bandsDone = 0; cur = p;
+        for (let y0 = 0; y0 < H; y0 += ROWS) {
+          const y1 = Math.min(H, y0 + ROWS), a = y0 * W * 4, b = y1 * W * 4;
+          queue.push({type: 'job', id: ++seq, pass: p, W, H, y0, y1, cam: cam1, alb: g.alb.slice(a, b), nrm: g.nrm.slice(a, b), dist: g.dist.slice(a, b), gls: g.gls.slice(a, b)});
+          bands++;
+        }
+        pump();
+      }
+      function passDone() {
+        job.passes++; job.ms = performance.now() - job.t0;
+        if (!den || job.passes < 3) show();
+        else if (job.passes % 2 === 0) show();
+        try { opts.onProgress && opts.onProgress(info()); } catch (_) {}
+        const n = job.passes;
+        if (!denBusy && g0 && (n === 2 || n === 8 || n === 24 || (n > 24 && n % 32 === 24)) && n < job.target) denoiseNow(false);
+        if (n >= job.target || job.ms > budget) { finish(); return; }
+        nextPass();
+      }
+      function denoiseNow(final, w) {
+        if (!w) w = idle.shift(); if (!w) return;
+        const n = Math.max(1, job.passes), buf = new Float32Array(W * H * 9), vr = new Float32Array(n3);
+        for (let i = 0, k = 0; i < n3; i += 3, k += 9) {
+          for (let c = 0; c < 3; c++) { buf[k + c] = accI[i + c] / n; buf[k + 3 + c] = accJ[i + c] / n; buf[k + 6 + c] = accS[i + c] / n; }
+          for (let c = 0; c < 3; c++) { const l = .2126 * buf[k + c * 3] + .7152 * buf[k + c * 3 + 1] + .0722 * buf[k + c * 3 + 2]; vr[i + c] = Math.max(0, accQ[i + c] / n - l * l) / n; }   // of the average so far
+        }
+        denBusy = true;
+        w.postMessage({type: 'denoise', id: final ? 'final' : 'preview', W, H, n, buf, var: vr, nrm: g0.nrm, dist: g0.dist}, [buf.buffer, vr.buffer]);
+      }
+      function finish() {   // stop tracing; clean up the light once more and show the result
+        if (job.stopped) return; job.stopped = true; queue.length = 0; freeGL();
+        if (!job.passes || failedW || !g0) { end(); return; }
+        for (const w of workers) if (w !== workers[0]) { try { w.terminate(); } catch (_) {} }
+        idle.length = 0;
+        try { denoiseNow(true, workers[0]); } catch (err) { show(); end(); }
+      }
+      function end() {
+        if (job.done) return; job.done = true; job.final = true; job.ms = performance.now() - job.t0;
+        for (const w of workers) { try { w.terminate(); } catch (_) {} }
+        if (rjob === handle) rjob = null;
+        try { opts.onDone && opts.onDone(info()); } catch (_) {}
+      }
+      const info = () => ({passes: job.passes, target: job.target, ms: Math.round(job.ms), done: job.done, stopped: job.stopped, denoised: !!job.denoised, W, H, workers: workers.length, lamps: job.lamps, triangles: nT, look: job.look});
+      const handle = {
+        canvas: out, get info() { return info(); },
+        stop() { if (!job.stopped) finish(); },   // stop where it is, and finish the picture
+        fail(err) { try { opts.onError && opts.onError(err); } catch (_) {} },
+        abort() { if (job.done) return; job.aborted = true; job.stopped = true; queue.length = 0; for (const w of workers) { try { w.terminate(); } catch (_) {} } freeGL(); job.done = true; if (rjob === handle) rjob = null; },
+        png() { return out.toDataURL('image/png'); },
+        blob() { return new Promise(res => out.toBlob(res, 'image/png')); },
+        debug: {sample(x, y) { const q = ((H - 1 - y) * W + x) * 3, n = Math.max(1, job.passes); return {alb: [accA[q] / n, accA[q + 1] / n, accA[q + 2] / n], irr: [(accI[q] + accJ[q]) / n, (accI[q + 1] + accJ[q + 1]) / n, (accI[q + 2] + accJ[q + 2]) / n], add: [accS[q] / n, accS[q + 1] / n, accS[q + 2] / n]}; },
+          gbuffer: () => g0, camera: camBase, layers(x, y) { const q = ((H - 1 - y) * W + x) * 3, n = Math.max(1, job.passes); return {direct: [accI[q] / n, accI[q + 1] / n, accI[q + 2] / n], bounced: [accJ[q] / n, accJ[q + 1] / n, accJ[q + 2] / n]}; }, get tone() { return Object.assign({expo}, job.tone); }},
+      };
+      rjob = handle;
+      show();
+      startWorkers();
+      return handle;
+    }
+
     function destroyInternal() {
-      if (destroyed) return; destroyed = true;
+      if (destroyed) return;
+      if (rjob) { try { rjob.abort(); } catch (_) {} rjob = null; }   // a render in progress stops with the view
+      if (hoverRaf) cancelAnimationFrame(hoverRaf); hoverRaf = 0; painting = false; host.classList.remove('painting');
+      destroyed = true;
       if (raf) cancelAnimationFrame(raf); raf = 0;
       if (loopRaf) cancelAnimationFrame(loopRaf); loopRaf = 0; tween = null; fly = null; keys.clear();
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove);
@@ -2122,7 +3161,21 @@
     }
 
     return {
-      update(m) { if (!destroyed) rebuild(m); },
+      update(m) {
+        if (destroyed) return;
+        if (rjob) { const j = rjob; j.abort(); j.fail(new Error('The plan changed, so the render stopped.')); }   // a render works from the plan as it was when it started
+        rebuild(m);
+      },
+      /* a photo-like picture of the current view, worked out over several passes: opts {look: 'morning' | 'midday' | 'evening' |
+       * 'night', size (pixels on the long side), passes, budget (ms), onProgress, onDone, onError}; returns a handle with its canvas */
+      render(opts) { return render(opts); },
+      /* painting: while on, a click calls options.onPaintTap({x, y, hit, shift, alt}) and the pointer options.onPaintHover({x, y, hit});
+       * hit is pick(x, y): {kind: 'wall' | 'floor' | 'other', p: [x, height, y], n} or null */
+      setPainting(on) { setPainting(on); },
+      get painting() { return painting; },
+      pick(x, y) { return pickAt(x, y); },
+      setHighlight(h) { if (!destroyed) setHighlight(h); },
+      get rendering() { return rjob; },
       setOptions(p) { if (destroyed) return; Object.assign(o, p || {}); rebuild(model); },
       resetView() { if (destroyed) return; if (!exitWalk('fit')) { const from = viewNow(); cam = fitCam(); flyTo(from, orbitView(), 450); } },
       topView() { if (destroyed) return; if (!exitWalk('top')) { const from = viewNow(); cam = fitCam(0, 1.55); flyTo(from, orbitView(), 450); } },
@@ -2163,6 +3216,7 @@
         place(w) { if (walk && w) { Object.assign(walk, w); draw(); } return walk ? Object.assign({}, walk) : null; },
         view(v) { if (v) { restore({cam: v}); draw(); } return cam ? {yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, t: cam.t.slice()} : null; },
         get busy() { return !!(tween || fly || keys.size); },
+        get highlight() { return hl ? {triangles: hl.nf / 3, lines: hl.nl / 2} : null; },
       },
       renderNow() { draw(); },
       pixels() {
@@ -2179,5 +3233,5 @@
     };
   }
 
-  window.FP3D = {api: API, create, swatch, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts, loft, surface, slabRings, makeKit, ITEM, panelFin, coverFace, buildCovers, PMesh, PTYPES, reliefMap}};
+  window.FP3D = {api: API, create, swatch, counters, internals: {triangulate, prism, flat, buildScene, Mesh, area2, personParts, loft, surface, slabRings, makeKit, ITEM, panelFin, coverFace, buildCovers, PMesh, PTYPES, reliefMap, renderWorker, LOOKS}};
 })();
