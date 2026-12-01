@@ -16,7 +16,7 @@
  */
 (function () {
   'use strict';
-  const API = 13;
+  const API = 15;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -350,6 +350,28 @@
     if (fill) for (const [i, j, k] of triangulate(pts)) shade.tri([pts[i].x, z, pts[i].y], [pts[j].x, z, pts[j].y], [pts[k].x, z, pts[k].y], N, col(alpha));
   }
 
+  /* ---------- materials: a part made in a wood, fabric, metal or stone colour gets that material; wood grain and brushed
+   * streaks run along the part's longest side (up a leg, along a tabletop) ---------- */
+  const ckey = (r, g, b) => (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+  const MAT = new Map();
+  [[['wood', 'woodDark', 'woodMid', 'tread', 'legs', 'rail', 'door'], 'wood'], [['fabric', 'cushion', 'chair', 'pad', 'duvet', 'throw', 'headboard', 'beanbag', 'mattress', 'linen'], 'fabric'],
+   [['steel', 'alu', 'handle', 'machine', 'machineLight', 'cabGrey', 'cabDoor'], 'metal'], [['counterTop', 'stone'], 'stone']].forEach(([names, m]) => names.forEach(k => { const c = C[k]; if (c) MAT.set(ckey(c[0], c[1], c[2]), m); }));
+  function tagMaterials(mesh, i0) {   // the vertices added to mesh since vertex i0
+    const v = mesh.v, n1 = v.length / 10; if (n1 <= i0) return;
+    let has = false;
+    for (let i = i0; i < n1; i++) { const o = i * 10; if (MAT.has(ckey(v[o + 6], v[o + 7], v[o + 8]))) { has = true; break; } }
+    if (!has) return;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = i0; i < n1; i++) { const o = i * 10; x0 = Math.min(x0, v[o]); x1 = Math.max(x1, v[o]); y0 = Math.min(y0, v[o + 1]); y1 = Math.max(y1, v[o + 1]); z0 = Math.min(z0, v[o + 2]); z1 = Math.max(z1, v[o + 2]); }
+    const ex = x1 - x0, ey = y1 - y0, ez = z1 - z0, ax = ey > Math.max(ex, ez) * 1.3 ? 1 : ex >= ez ? 0 : 2;
+    for (let i = i0; i < n1; i++) {
+      const o = i * 10, m = MAT.get(ckey(v[o + 6], v[o + 7], v[o + 8])); if (!m) continue;
+      const l = Math.hypot(v[o + 3], v[o + 4], v[o + 5]); if (!(l > .5 && l < 1.5)) continue;   // a wall pattern already rides here
+      const id = m === 'wood' ? 20 + ax : m === 'fabric' ? 23 : m === 'metal' ? 24 + ax : 27, k = (id + 1) / l;
+      v[o + 3] *= k; v[o + 4] *= k; v[o + 5] *= k;
+    }
+  }
+
   /* ---------- the kit an object is built with ----------
    * Objects are modelled in their own coordinates (x across, y from the back (-) to the front (+), z up)
    * and placed by the item's position, turn and mirroring. Everything below takes those coordinates:
@@ -370,12 +392,13 @@
      * the object was drawn tiny (no width left, say) are simply left out */
     const fin2 = pts => !!pts && pts.every(p => isFinite(p.x) && isFinite(p.y)), fin3 = rings => rings.every(r => r.every(p => isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2])));
     const miss = ok => { if (!ok) ctx.skipped++; };
-    const P = (pts, z0, z1, col, top) => { if (!prism(ctx.solid, pts.map(W2), toZ(z0), toZ(z1), col, top, true)) { miss(fin2(pts) && isFinite(z0) && isFinite(z1)); return; } touch(pts, z0); };
+    const P = (pts, z0, z1, col, top) => { const s0 = ctx.solid.count; if (!prism(ctx.solid, pts.map(W2), toZ(z0), toZ(z1), col, top, true)) { miss(fin2(pts) && isFinite(z0) && isFinite(z1)); return; } tagMaterials(ctx.solid, s0); touch(pts, z0); };
     P.q = ctx.q; P.fine = ctx.q >= .6; P.steps = ctx.q >= .9 ? 3 : ctx.q >= .6 ? 2 : 1; P.cs = ctx.q >= .9 ? 3 : ctx.q >= .6 ? 2 : 1;   // corner segments
     P.seg = n => Math.max(4, Math.round(n * ctx.q));
     P.loft = (rings, col, opt) => {
-      opt = opt || {};
+      opt = opt || {}; const s0 = ctx.solid.count;
       if (!loft(opt.glass ? ctx.glass : ctx.solid, rings.map(r => r.map(W3)), col, opt)) { miss(fin3(rings)); return; }
+      if (!opt.glass) tagMaterials(ctx.solid, s0);
       if (opt.foot === false) return;
       let zm = Infinity, ri = 0; rings.forEach((r, i) => { for (const p of r) if (p[2] < zm) { zm = p[2]; ri = i; } });
       touch(opt.foot || rings[ri].map(p => ({x: p[0], y: p[1]})), zm);   // touch maps the height
@@ -408,7 +431,9 @@
     P.surf = (fn, nu, nv, col, center, foot) => {
       nu = P.seg(nu); nv = Math.max(3, P.seg(nv)); const grid = [];
       for (let k = 0; k <= nv; k++) { const row = []; for (let i = 0; i < nu; i++) row.push(W3(fn(i / nu, k / nv))); grid.push(row); }
+      const s0 = ctx.solid.count;
       if (!surface(ctx.solid, grid, col, W3(center))) { miss(fin3(grid)); return; }
+      tagMaterials(ctx.solid, s0);
       if (foot && toZ(0) < ctx.base + 1.5) ctx.foot.push(foot.map(toItem));
     };
     P.blob = (c, r, col, opt) => {   // an ellipsoid; opt.floor flattens it below that height
@@ -1318,12 +1343,13 @@
       }
       for (const q of w.foot || []) softShadow(shade, q, 15, .13, .95, false);   // round parts cut where a finish changes: the whole piece
     }
+    const doorFaces = [], doorRanges = [];   // panels on door leaves (built with the wall panels), and each door's pieces in trim
     for (const op of model.openings || []) {
-      const q = op.quad, c = op.center, u = op.u, n = op.n;
+      const q = op.quad, c = op.center, u = op.u, n = op.n, tr0 = trim.count;
       if (!q || q.length !== 4 || !c || !u || !n || !(op.width > 0)) { skipped++; continue; }
       const wallH = clamp(num(op.wallH, defH), 50, 2000), t = (op.thickness || 10) / 2;
       const at = (fx, fy) => p => ({x: c.x + u.x * p.x * fx + n.x * p.y * fy, y: c.y + u.y * p.x * fx + n.y * p.y * fy});
-      const box = (map, x0, y0, x1, y1, z0, z1, col, mesh) => { if (!prism(mesh || trim, rect(x0, y0, x1, y1).map(map), z0, z1, col)) skipped++; };
+      const box = (map, x0, y0, x1, y1, z0, z1, col, mesh) => { const m = mesh || trim, s0 = m.count; if (!prism(m, rect(x0, y0, x1, y1).map(map), z0, z1, col)) skipped++; else if (m !== glass) tagMaterials(m, s0); };
       if (op.type === 'window') {
         const sill = clamp(num(op.sill, 90), 0, wallH), top = clamp(num(op.head, sill + 120), sill, wallH);
         if (sill > .5) { P0(q, 0, sill, wallCol(op), C.sill, wallPat(op), sides(op, n)); softShadow(shade, q, 15, .13, .95, false); }
@@ -1343,8 +1369,19 @@
       } else {
         const top = clamp(num(op.head, Math.min(210, wallH * .86)), 10, wallH);   // head height of doors and openings
         if (top < wallH - .5) P0(q, top, wallH, wallCol(op), C.wallTop, wallPat(op), sides(op, n));
-        const W = op.width, map = at(op.hinge ? -1 : 1, op.swing ? -1 : 1);
+        const W = op.width, fx = op.hinge ? -1 : 1, fy = op.swing ? -1 : 1, map = at(fx, fy);
         const leaf = (x0, y0, x1, y1, col, mesh) => box(map, x0, y0, x1, y1, 1, top - 1, col, mesh);
+        /* a door's own finish: paint (with its pattern) instead of the wood, and a panel or wallpaper on both faces of each leaf */
+        const df = op.fin && typeof op.fin === 'object' ? op.fin : null, dCol = df && /^#?[0-9a-f]{6}$/i.test(String(df.color || '')) ? hex(df.color) : null;
+        const dPat = df && PATTERNS.indexOf(df.pattern) > 0 ? PATTERNS.indexOf(df.pattern) : 0, dPanel = df && typeof df.panel === 'string' && model.finishes && model.finishes[df.panel] ? df.panel : null;
+        const doorLeaf = (x0, y0, x1, y1) => {
+          if (!dCol && !dPat) { leaf(x0, y0, x1, y1, C.door); }
+          else if (!prism(trim, rect(x0, y0, x1, y1).map(map), 1, top - 1, dCol || C.door, null, false, dPat)) skipped++;   // painted: no wood grain
+          if (dPanel) for (const [x, s] of [[x0, -1], [x1, 1]]) {   // its two faces; the panel runs along the leaf from the hinge
+            const o0 = map({x, y: y1}), uu = {x: -n.x * fy, y: -n.y * fy}, nn = {x: u.x * fx * s, y: u.y * fx * s};
+            doorFaces.push({f: dPanel, o: o0, u: uu, n: nn, rects: [[0, y1 - y0, 1, top - 1]], t: 1.2, door: op.id});
+          }
+        };
         const lever = (xa, xb, y) => {   // a rose and a lever on both faces of a leaf (faces at x = xa and xb), pointing to the hinge
           if (top < 110) return;
           for (const [x, s] of [[xa, -1], [xb, 1]]) {
@@ -1362,11 +1399,11 @@
             if (cz > top + .5) box(map, -W / 2, ya, W / 2, yb, top, cz, C.casing);
           }
         }
-        if (op.type === 'door') { leaf(-W / 2, -t - W * .97, -W / 2 + 4, -t, C.door); lever(-W / 2, -W / 2 + 4, -t - W * .97 + 7); }
+        if (op.type === 'door') { doorLeaf(-W / 2, -t - W * .97, -W / 2 + 4, -t); lever(-W / 2 - (dPanel ? 1.2 : 0), -W / 2 + 4 + (dPanel ? 1.2 : 0), -t - W * .97 + 7); }
         else if (op.type === 'door2') {
-          const r = W / 2 * .97;
-          leaf(-W / 2, -t - r, -W / 2 + 4, -t, C.door); leaf(W / 2 - 4, -t - r, W / 2, -t, C.door);
-          lever(-W / 2, -W / 2 + 4, -t - r + 7); lever(W / 2 - 4, W / 2, -t - r + 7);
+          const r = W / 2 * .97, e = dPanel ? 1.2 : 0;
+          doorLeaf(-W / 2, -t - r, -W / 2 + 4, -t); doorLeaf(W / 2 - 4, -t - r, W / 2, -t);
+          lever(-W / 2 - e, -W / 2 + 4 + e, -t - r + 7); lever(W / 2 - 4 - e, W / 2 + e, -t - r + 7);
         } else if (op.type === 'slide') {   // two glazed panels in slim frames
           const pw = W * .56, ph = Math.max(2, t * .44), m0 = at(1, 1), pa = m0({x: -W / 2, y: 0}), pb = m0({x: W / 2, y: 0});
           portals.push(pa.x, 1, pa.y, pb.x, 1, pb.y, pb.x, top - 1, pb.y, pa.x, 1, pa.y, pb.x, top - 1, pb.y, pa.x, top - 1, pa.y);
@@ -1377,6 +1414,7 @@
           }
         }
       }
+      if ((op.type === 'door' || op.type === 'door2') && op.id && trim.count > tr0) doorRanges.push({id: String(op.id), s0: tr0, s1: trim.count});   // its leaves, casings and handles
     }
     const wallEnd = solid.count;   // everything so far is wall (and the wall above and below openings); room floors next
     for (const r of model.rooms || []) {
@@ -1384,7 +1422,8 @@
       if (r.label && isFinite(r.label.x) && isFinite(r.label.y)) labels.push({name: String(r.name || ''), x: r.label.x, y: r.label.y});
     }
     const floorEnd = solid.count;
-    const NI = (model.items || []).length, q = NI > 220 ? .45 : NI > 90 ? .7 : 1;   // less detail when there are many objects
+    const NI = (model.items || []).length, q = o.quality || (NI > 220 ? .45 : NI > 90 ? .7 : 1);   // less detail when there are many objects
+    const itemRanges = [];   // [{id, i, s0, s1}]: each object's vertices in solid
     for (const it of model.items || []) {
       const f = ITEM[it.type];
       if (!f || !(it.w > 0 && it.h > 0 && isFinite(it.x) && isFinite(it.y))) { skipped++; continue; }
@@ -1393,25 +1432,30 @@
       const r = (+it.rot || 0) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), fl = it.flip ? -1 : 1;
       const xf = p => ({x: it.x + p.x * fl * cs - p.y * sn, y: it.y + p.x * fl * sn + p.y * cs});
       const ctx = {solid, glass, shade, xf, q, base: Math.max(0, num(it.base, 0)), foot: [], pad: null, skipped: 0, locked: false};
+      const s0 = solid.count;
       try { f(makeKit(ctx), it.w, it.h, it, clamp(num(it.ceil, defH), 50, 2000)); finishItem(ctx, it); } catch (e) { skipped++; }
+      if (solid.count > s0) itemRanges.push({id: it.id, i: itemRanges.length, s0, s1: solid.count});
       skipped += ctx.skipped;
     }
     // extent of what was built, then the ground and a 1 m (or 3 ft) grid around it
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < solid.v.length; i += 10) { const x = solid.v[i], z = solid.v[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-    const empty = !isFinite(x0);
+    const empty = !isFinite(x0), trimAt = solid.count;
     for (let i = 0; i < trim.v.length; i++) solid.v.push(trim.v[i]);
+    for (const r of doorRanges) { r.s0 += trimAt; r.s1 += trimAt; }
     if (empty) { x0 = -300; x1 = 300; z0 = -300; z1 = 300; }
     const size = Math.max(x1 - x0, z1 - z0, 100), pad = Math.max(300, size * .6);
     const gx0 = x0 - pad, gx1 = x1 + pad, gz0 = z0 - pad, gz1 = z1 + pad;
-    solid.quad([gx0, 0, gz0], [gx1, 0, gz0], [gx1, 0, gz1], [gx0, 0, gz1], [0, 1, 0], C.ground);
-    const step = o.units === 'ftin' || o.units === 'in' ? 91.44 : 100;
-    for (let x = Math.ceil(gx0 / step) * step; x <= gx1; x += step) { lines.vert([x, .3, gz0], [0, 1, 0], C.grid); lines.vert([x, .3, gz1], [0, 1, 0], C.grid); }
-    for (let z = Math.ceil(gz0 / step) * step; z <= gz1; z += step) { lines.vert([gx0, .3, z], [0, 1, 0], C.grid); lines.vert([gx1, .3, z], [0, 1, 0], C.grid); }
+    if (!o.bare) {   // a bare build is one object on its own, being moved: no ground under it
+      solid.quad([gx0, 0, gz0], [gx1, 0, gz0], [gx1, 0, gz1], [gx0, 0, gz1], [0, 1, 0], C.ground);
+      const step = o.units === 'ftin' || o.units === 'in' ? 91.44 : 100;
+      for (let x = Math.ceil(gx0 / step) * step; x <= gx1; x += step) { lines.vert([x, .3, gz0], [0, 1, 0], C.grid); lines.vert([x, .3, gz1], [0, 1, 0], C.grid); }
+      for (let z = Math.ceil(gz0 / step) * step; z <= gz1; z += step) { lines.vert([gx0, .3, z], [0, 1, 0], C.grid); lines.vert([gx1, .3, z], [0, 1, 0], C.grid); }
+    }
     const pack = m => { const a = new Float32Array(m.v); let bad = 0; for (let i = 0; i < a.length; i++) if (!isFinite(a[i])) { a[i] = 0; bad++; } return {data: a, count: m.count, bad}; };
     const S = pack(solid), G = pack(glass), L = pack(lines), D = pack(shade);
-    const H = maxH || defH, cv = buildCovers(model);
-    return {solid: S, glass: G, lines: L, shade: D, portals: new Float32Array(portals), ranges: {walls: wallEnd, floors: floorEnd}, covers: cv.covers, coverSkipped: cv.skipped, coverFlat: cv.flat, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped,
+    const H = maxH || defH, cv = buildCovers(model, doorFaces);
+    return {solid: S, glass: G, lines: L, shade: D, portals: new Float32Array(portals), ranges: {walls: wallEnd, floors: floorEnd}, itemRanges, doorRanges, covers: cv.covers, coverSkipped: cv.skipped, coverFlat: cv.flat, labels, empty, H, minH: isFinite(minH) ? minH : H, skipped,
       nonFinite: S.bad + G.bad + L.bad + D.bad + cv.covers.reduce((n, c) => n + c.bad, 0),
       box: {x0, x1, z0, z1, y0: 0, y1: H}, buildMs: performance.now() - t0};
   }
@@ -1522,7 +1566,8 @@
     return out.filter(s => s[1] - s[0] > .3);
   }
   /* one face of a wall: a box for each rectangle, and the slats on it. budget: {left} slat pieces still allowed */
-  function coverFace(pm, face, fin, budget) {
+  function coverFace(pm, face, fin0, budget) {
+    const fin = face.t > 0 && face.t < fin0.t ? Object.assign({}, fin0, {t: +face.t, depth: Math.min(fin0.depth, +face.t * .8)}) : fin0;   // on a door: no thicker than face.t
     const ox = +face.o.x, oy = +face.o.y, ux = +face.u.x, uy = +face.u.y, nx = +face.n.x, ny = +face.n.y;
     if (![ox, oy, ux, uy, nx, ny].every(isFinite)) return 0;
     const U3 = [ux, 0, uy], N3 = [nx, 0, ny], mU = [-ux, 0, -uy], UP = [0, 1, 0], DN = [0, -1, 0];
@@ -1559,20 +1604,22 @@
     return n;
   }
   /* groups of faces by finish, ready to draw */
-  function buildCovers(model) {
+  function buildCovers(model, extra = []) {   // extra: faces of door leaves, each with the door's id
     const defs = model.finishes && typeof model.finishes === 'object' ? model.finishes : {}, groups = new Map(), budget = {left: SLAT_BUDGET};
     let skipped = 0;
-    for (const face of model.panels || []) {
+    for (const face of [...(model.panels || []), ...extra]) {
       if (!face || !face.o || !face.u || !face.n || !defs[face.f]) { skipped++; continue; }
       let g = groups.get(face.f);
-      if (!g) { g = {id: face.f, fin: panelFin(defs[face.f]), mesh: new PMesh()}; groups.set(face.f, g); }
+      if (!g) { g = {id: face.f, fin: panelFin(defs[face.f]), mesh: new PMesh(), doors: []}; groups.set(face.f, g); }
+      const s0 = g.mesh.count;
       try { coverFace(g.mesh, face, g.fin, budget); } catch (e) { skipped++; }
+      if (face.door && g.mesh.count > s0) g.doors.push({id: face.door, s0, s1: g.mesh.count});
     }
     const out = [];
     for (const g of groups.values()) {
       if (!g.mesh.count) continue;
       const a = new Float32Array(g.mesh.v); let bad = 0; for (let i = 0; i < a.length; i++) if (!isFinite(a[i])) { a[i] = 0; bad++; }
-      out.push({id: g.id, fin: g.fin, data: a, count: g.mesh.count, bad});
+      out.push({id: g.id, fin: g.fin, data: a, count: g.mesh.count, bad, doors: g.doors});
     }
     return {covers: out, skipped, flat: !!budget.flat};
   }
@@ -1834,9 +1881,33 @@
   const PATTERNS = ['plain', 'brick', 'block', 'wood', 'shiplap', 'tiles', 'stripes'];
   const VS = 'attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;uniform mat4 uM;varying vec3 vN;varying vec4 vC;varying vec3 vW;varying float vPat;' +
     'void main(){float l=length(aN);vPat=floor(l+0.5)-1.0;vN=aN/max(l,1e-4);vC=aC;vW=aP;gl_Position=uM*vec4(aP,1.0);}';
+  /* furniture materials, numbered from 20 in the same normal-length channel: 20-22 wood with its grain along x, y or z,
+   * 23 fabric, 24-26 brushed metal along x, y or z, 27 stone. They're solid textures worked out from where a point is,
+   * so they need no texture coordinates; detail fades out as it gets smaller than a pixel. */
+  const MAT_GLSL = 'float h3(vec3 p){p=fract(p*0.3183099+vec3(0.11,0.23,0.37));p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}' +
+    'float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);' +
+    'return mix(mix(mix(h3(i),h3(i+vec3(1.0,0.0,0.0)),f.x),mix(h3(i+vec3(0.0,1.0,0.0)),h3(i+vec3(1.0,1.0,0.0)),f.x),f.y),' +
+    'mix(mix(h3(i+vec3(0.0,0.0,1.0)),h3(i+vec3(1.0,0.0,1.0)),f.x),mix(h3(i+vec3(0.0,1.0,1.0)),h3(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}' +
+    'vec3 gdir(float a,vec3 n){if(a>0.5&&a<1.5)return vec3(0.0,1.0,0.0);if(abs(n.y)<0.5)return normalize(vec3(-n.z,0.0,n.x));return a<0.5?vec3(1.0,0.0,0.0):vec3(0.0,0.0,1.0);}' +   // upright parts run up; otherwise along each side face, and along the part on its top
+    'vec3 gq(vec3 p,vec3 g){vec3 u=abs(g.y)>0.9?vec3(1.0,0.0,0.0):vec3(0.0,1.0,0.0);vec3 a=normalize(cross(g,u));return vec3(dot(p,g),dot(p,a),dot(p,cross(g,a)));}' +
+    'vec3 mat(vec3 c,vec3 n){float m=vPat-20.0;vec3 p=vW;float px=length(fwidth(p));' +
+    'if(m<2.5){vec3 q=gq(p,gdir(m,n));' +   // wood: q.x runs along the grain
+    'float w=vn(q*vec3(0.02,0.45,0.45))*1.6+vn(q*vec3(0.006,0.09,0.09))*4.0;' +
+    'float r=fract(length(q.yz*vec2(0.6,1.0)+vec2(41.0,17.0))*0.42+w*0.45);' +   // growth rings, cut through and warped
+    'float ring=smoothstep(0.0,0.18,r)*smoothstep(1.0,0.5,r);float fine=vn(q*vec3(0.05,2.6,2.6));' +
+    'float tone=vn(q*vec3(0.004,0.03,0.03))-0.5;' +
+    'float k=1.0+(0.13*ring-0.075)*(1.0-smoothstep(1.2,4.0,px))+(0.07-0.12*fine)*(1.0-smoothstep(0.25,0.7,px))+0.08*tone;return c*k;}' +
+    'if(m<3.5){vec3 a=abs(n);vec2 t=a.x>a.y&&a.x>a.z?p.yz:a.y>a.z?p.xz:p.xy;' +   // fabric: a fine weave, a soft mottle
+    'float wv=sin(t.x*5.5)*sin(t.y*5.5);float mt=vn(p*0.3)-0.5;float sl=vn(vec3(t*1.4,0.0))-0.5;' +
+    'return c*(1.0+0.05*wv*(1.0-smoothstep(0.12,0.35,px))+0.05*sl*(1.0-smoothstep(0.4,1.0,px))+0.045*mt);}' +
+    'if(m<6.5){vec3 q=gq(p,gdir(m-4.0,n));' +   // brushed metal: streaks along the part
+    'float s=vn(q*vec3(0.03,3.2,3.2))-0.5,s2=vn(q*vec3(0.01,0.6,0.6))-0.5;return c*(1.0+0.085*s*(1.0-smoothstep(0.15,0.45,px))+0.05*s2);}' +
+    'float s=vn(p*0.45)-0.5,sp=smoothstep(0.78,0.84,vn(p*1.9+vec3(3.0)));' +   // stone: a cloudy grain and dark flecks
+    'return c*(1.0+0.09*s-0.12*sp*(1.0-smoothstep(0.3,0.8,px)));}';
   const PAT_GLSL = 'float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
     'float lns(float x,float per,float wid,float fw){float d=abs(fract(x/per+0.5)-0.5)*per;float m=1.0-smoothstep(wid*0.5-fw,wid*0.5+fw,d);return mix(m,wid/per,smoothstep(per*0.18,per*0.45,fw));}' +
-    'vec3 finish(vec3 c,vec3 n){if(vPat<0.5||abs(n.y)>0.5)return c;vec2 t=normalize(vec2(-n.z,n.x));float u=dot(vW.xz,t),v=vW.y;' +
+    MAT_GLSL +
+    'vec3 finish(vec3 c,vec3 n){if(vPat>19.5)return mat(c,n);if(vPat<0.5||abs(n.y)>0.5)return c;vec2 t=normalize(vec2(-n.z,n.x));float u=dot(vW.xz,t),v=vW.y;' +
     'float fu=fwidth(u),fv=fwidth(v),far=smoothstep(1.5,5.0,max(fu,fv));' +
     'if(vPat<1.5){float r=floor(v/7.5),x=u+mod(r,2.0)*11.5;float m=max(lns(v,7.5,1.0,fv),lns(x,23.0,1.0,fu));float k=(hsh(vec2(r,floor(x/23.0)))-0.5)*0.16*(1.0-far);return mix(c*(1.0+k),mix(c,vec3(0.86,0.85,0.82),0.6),m);}' +
     'if(vPat<2.5){float r=floor(v/20.0),x=u+mod(r,2.0)*20.0;float m=max(lns(v,20.0,1.0,fv),lns(x,40.0,1.0,fu));float k=(hsh(vec2(r,floor(x/40.0)))-0.5)*0.08*(1.0-far);return mix(c*(1.0+k),c*0.8,m);}' +
@@ -2398,7 +2469,7 @@
     /* ----- painting from the 3D view: what's under the pointer (a wall, a room's floor, or something else), and a highlight
      * the editor puts on the wall faces a click would change ----- */
     let painting = false, picker = null, hl = null, hoverRaf = 0, hoverAt = null;
-    function buildPicker() {   // the surfaces you can point at, tagged 1 for walls (and their panels), 2 for floors, 0 for the rest
+    function buildPicker() {   // the surfaces you can point at, tagged 1 for walls (and their panels), 2 for floors, 10 and up for objects, -1 and down for doors, 0 for the rest
       const sd = scene.solid.data, nS = scene.solid.count / 3 | 0, rg = scene.ranges || {walls: 0, floors: 0};
       let nT = nS; for (const c of scene.covers || []) nT += c.count / 3 | 0;
       const pos = new Float32Array(nT * 9), tag = new Float32Array(nT * 3); let k = 0;
@@ -2406,21 +2477,28 @@
         for (let j = 0; j < 3; j++) { const s = (i * 3 + j) * 10; pos[k * 9 + j * 3] = sd[s]; pos[k * 9 + j * 3 + 1] = sd[s + 1]; pos[k * 9 + j * 3 + 2] = sd[s + 2]; }
         tag[k * 3] = i * 3 < rg.walls ? 1 : i * 3 < rg.floors ? 2 : 0;
       }
+      for (const r of scene.itemRanges || []) for (let i = r.s0 / 3 | 0; i < r.s1 / 3; i++) tag[i * 3] = 10 + r.i;
+      const doors = scene.doorRanges || [], dTag = id => { const j = doors.findIndex(r => r.id === id); return j < 0 ? 0 : -1 - j; };   // doors: -1, -2, ...
+      doors.forEach((r, j) => { for (let i = r.s0 / 3 | 0; i < r.s1 / 3; i++) tag[i * 3] = -1 - j; });
       for (const c of scene.covers || []) {
-        const d = c.data, n = c.count / 3 | 0;
+        const d = c.data, n = c.count / 3 | 0, k0 = k;
         for (let i = 0; i < n; i++, k++) { for (let j = 0; j < 3; j++) { const s = (i * 3 + j) * 12; pos[k * 9 + j * 3] = d[s]; pos[k * 9 + j * 3 + 1] = d[s + 1]; pos[k * 9 + j * 3 + 2] = d[s + 2]; } tag[k * 3] = 1; }
+        for (const r of c.doors || []) { const v = dTag(r.id); for (let i = r.s0 / 3 | 0; i < r.s1 / 3; i++) tag[(k0 + i) * 3] = v; }
       }
       const out = [], self = {postMessage: m => out.push(m)}; renderWorker(self);
       self.onmessage({data: {type: 'scene', pos, alb: tag, lights: new Float32Array(0), portals: new Float32Array(0), sky: {}}});
       return {ask(o3, d3) { out.length = 0; self.onmessage({data: {type: 'ray', id: 0, o: o3, d: d3}}); return out[0]; }};
     }
-    function pickAt(sx, sy) {   // {kind: 'wall' | 'floor' | 'other', p, n (toward you)}, or null for the sky
+    function pickAt(sx, sy) {   // {kind: 'wall' | 'floor' | 'item' (with its id) | 'other', p, n (toward you)}, or null for the sky
       if (!scene || !isFinite(sx) || !isFinite(sy)) return null;
       if (!picker) picker = buildPicker();
       const ray = rayAt(sx, sy, viewNow()), r = picker.ask(ray.o, ray.d);
       if (!r || r.t < 0 || r.type !== 'ray') return null;
       let n = r.n; if (n[0] * ray.d[0] + n[1] * ray.d[1] + n[2] * ray.d[2] > 0) n = [-n[0], -n[1], -n[2]];
-      return {kind: r.tag === 1 ? 'wall' : r.tag === 2 ? 'floor' : 'other', p: [ray.o[0] + ray.d[0] * r.t, ray.o[1] + ray.d[1] * r.t, ray.o[2] + ray.d[2] * r.t], n};
+      const p = [ray.o[0] + ray.d[0] * r.t, ray.o[1] + ray.d[1] * r.t, ray.o[2] + ray.d[2] * r.t];
+      if (r.tag >= 10) { const ir = (scene.itemRanges || [])[Math.round(r.tag) - 10]; if (ir) return {kind: 'item', id: ir.id, p, n}; }
+      if (r.tag < -.5) { const dr = (scene.doorRanges || [])[Math.round(-r.tag) - 1]; if (dr) return {kind: 'door', id: dr.id, p, n}; }
+      return {kind: r.tag === 1 ? 'wall' : r.tag === 2 ? 'floor' : 'other', p, n};
     }
     function setHighlight(h) {   // h: {quads: [[[x, y, z] x4], ...], fill: '#rrggbb', line: '#rrggbb'}, or null
       if (hl && !lost) { gl.deleteBuffer(hl.f); gl.deleteBuffer(hl.l); }
@@ -2442,14 +2520,66 @@
       requestDraw();
     }
     const hoverNow = () => {   // tell the editor what's under the pointer (once a frame at most)
-      hoverRaf = 0; if (!painting || destroyed || !o.onPaintHover) return;
-      try { o.onPaintHover(hoverAt ? {x: hoverAt.x, y: hoverAt.y, hit: pickAt(hoverAt.x, hoverAt.y)} : null); } catch (err) { console.warn('3D view:', err); }
+      hoverRaf = 0; if (destroyed || drag3) return;
+      const cb = painting ? o.onPaintHover : moving ? o.onMoveHover : null; if (!cb) return;
+      try { cb(hoverAt ? {x: hoverAt.x, y: hoverAt.y, hit: pickAt(hoverAt.x, hoverAt.y)} : null); } catch (err) { console.warn('3D view:', err); }
     };
     const hover = p => { hoverAt = p; if (!hoverRaf) hoverRaf = requestAnimationFrame(hoverNow); };
     function setPainting(on) { painting = !!on; host.classList.toggle('painting', painting); if (!painting) { hoverAt = null; setHighlight(null); } else spot.hidden = true; }
 
+    /* ----- moving objects: outlines round the one under the pointer and the selected ones, and the one being dragged, which
+     * is built on its own and drawn moved by an offset while the rest of the scene is built without it ----- */
+    let moving = false, marks = {hover: null, sel: []}, markBuf = null, drag3 = null, ghost = null, gbufs = null;
+    const boxCache = new Map();   // the box round each object in its own frame, from what was built
+    function itemBox(id) {   // the eight corners of the box round an object, where it is now (moved, while it's being dragged)
+      const g = drag3 && drag3.id === id && ghost, src = g ? ghost : scene; if (!src || !src.itemRanges) return null;
+      const r = src.itemRanges.find(q => q.id === id), it = (model.items || []).find(i => i.id === id); if (!r || !it) return null;
+      const a = (+it.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), key = id + (g ? '|g' : '|s');
+      let b = boxCache.get(key);
+      if (!b) {
+        const v = src.solid.data; b = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+        for (let i = r.s0; i < r.s1; i++) {
+          const q = i * 10, dx = v[q] - it.x, dz = v[q + 2] - it.y, u = dx * c + dz * s, w = -dx * s + dz * c;
+          b[0] = Math.min(b[0], u); b[1] = Math.max(b[1], u); b[2] = Math.min(b[2], w); b[3] = Math.max(b[3], w); b[4] = Math.min(b[4], v[q + 1]); b[5] = Math.max(b[5], v[q + 1]);
+        }
+        boxCache.set(key, b);
+      }
+      const off = g ? drag3.off : [0, 0, 0], out = [];
+      for (const y of [b[4], b[5]]) for (const [u, w] of [[b[0], b[2]], [b[1], b[2]], [b[1], b[3]], [b[0], b[3]]]) out.push([it.x + u * c - w * s + off[0], y + off[1], it.y + u * s + w * c + off[2]]);
+      return out;
+    }
+    function markLines() {   // outlines: selected in blue, the one under the pointer in grey; faint where something's in front
+      const A = [], B = [], E = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+      const add = (id, col) => { const k = itemBox(id); if (!k) return; for (const [i, j] of E) for (const q of [k[i], k[j]]) { A.push(q[0], q[1], q[2], 0, 1, 0, col[0], col[1], col[2], 1); B.push(q[0], q[1], q[2], 0, 1, 0, col[0], col[1], col[2], .3); } };
+      for (const id of marks.sel) add(id, hex('1f7fc0'));
+      if (marks.hover && !marks.sel.includes(marks.hover)) add(marks.hover, hex('5d6875'));
+      return {A, B};
+    }
+    function uploadGhost() {
+      freeGhost(); if (!ghost || lost) return; gbufs = {};
+      for (const k of ['solid', 'glass', 'shade']) if (ghost[k].count) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, ghost[k].data, gl.STATIC_DRAW); gbufs[k] = b; }
+    }
+    function freeGhost() { if (gbufs && !lost) for (const b of Object.values(gbufs)) gl.deleteBuffer(b); gbufs = null; }
+    function startMove(id) {
+      if (!scene || lost || drag3) return false;
+      const it = (model.items || []).find(i => i.id === id); if (!it) return false;
+      const NI = (model.items || []).length, q = NI > 220 ? .45 : NI > 90 ? .7 : 1;
+      drag3 = {id, off: [0, 0, 0], grab: null};
+      scene = buildScene(Object.assign({}, model, {items: model.items.filter(i => i !== it)}), o); upload(); picker = null; boxCache.clear();
+      ghost = buildScene({items: [it], defaultHeight: model.defaultHeight}, Object.assign({}, o, {bare: true, furniture: true, people: true, quality: q}));
+      uploadGhost(); requestDraw(); return true;
+    }
+    function endMove(again) {   // again: build the scene as it was (the move didn't happen)
+      const was = !!drag3; drag3 = null; ghost = null; freeGhost(); boxCache.clear();
+      if (was && again && !destroyed) rebuild(model);
+      requestDraw();
+    }
+    function setMoving(on) { moving = !!on; host.classList.toggle('moving', moving); if (!moving) { marks = {hover: null, sel: []}; hoverAt = null; } requestDraw(); }
+
     function rebuild(m) {
       picker = null;   // the surfaces changed: point at them afresh
+      if (drag3) { drag3 = null; ghost = null; freeGhost(); }
+      boxCache.clear();
       model = m; scene = buildScene(model, o); if (!lost) upload(); setLabels(); buildBlockers();
       if (!fitted && !scene.empty) fit();
       requestDraw();
@@ -2524,6 +2654,9 @@
       };
       gl.disable(gl.BLEND); gl.depthMask(true);
       if (bufs.solid) { gl.uniform1f(loc.F, 0); bind(bufs.solid); gl.drawArrays(gl.TRIANGLES, 0, scene.solid.count); }
+      const gm = ghost && gbufs ? mul(mvp, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, drag3.off[0], drag3.off[1], drag3.off[2], 1])) : null;   // the object being moved
+      const asGhost = (k, mode) => { if (!gm || !gbufs[k]) return; gl.uniformMatrix4fv(loc.M, false, gm); bind(gbufs[k]); gl.drawArrays(mode, 0, ghost[k].count); gl.uniformMatrix4fv(loc.M, false, mvp); };
+      gl.uniform1f(loc.F, 0); asGhost('solid', gl.TRIANGLES);
       if (pp && coverBufs.length) {   // panels and wallpaper on the walls, then back to the main program
         drawCovers(gl, pp, coverBufs, {mvp, light: LIGHT, amb: v.amb || 0, eye: v.e, px: 2 * Math.tan(v.fov / 2) / Math.max(1, canvas.height)});
         gl.useProgram(prog);
@@ -2532,13 +2665,25 @@
       if (bufs.shade) {   // soft shadows: blended over the floor, nudged toward the eye so they never flicker
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -4);
-        gl.uniform1f(loc.F, 1); bind(bufs.shade); gl.drawArrays(gl.TRIANGLES, 0, scene.shade.count);
+        gl.uniform1f(loc.F, 1); bind(bufs.shade); gl.drawArrays(gl.TRIANGLES, 0, scene.shade.count); asGhost('shade', gl.TRIANGLES);
         gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
       }
       if (bufs.glass) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         gl.uniform1f(loc.F, 0); bind(bufs.glass); gl.drawArrays(gl.TRIANGLES, 0, scene.glass.count);
         gl.depthMask(true); gl.disable(gl.BLEND);
+      }
+      if (gm && gbufs.glass) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(loc.F, 0); asGhost('glass', gl.TRIANGLES); gl.depthMask(true); gl.disable(gl.BLEND); }
+      if (moving && (marks.hover || marks.sel.length)) {
+        const {A, B} = markLines();
+        if (A.length) {
+          if (!markBuf) markBuf = gl.createBuffer();
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(loc.F, 1);
+          gl.bindBuffer(gl.ARRAY_BUFFER, markBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(B), gl.DYNAMIC_DRAW); bind(markBuf);
+          gl.depthFunc(gl.ALWAYS); gl.drawArrays(gl.LINES, 0, B.length / 10); gl.depthFunc(gl.LESS);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(A), gl.DYNAMIC_DRAW); bind(markBuf); gl.drawArrays(gl.LINES, 0, A.length / 10);
+          gl.depthMask(true); gl.disable(gl.BLEND);
+        }
       }
       if (hl) {   // what a click would paint: see-through in the brush's colour, outlined, a little in front of the wall
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -2754,7 +2899,9 @@
       if (ptrs.size === 1) {
         press = {id: e.pointerId, x: p.x, y: p.y, t: performance.now(), moved: 0, type: e.pointerType, button: e.button};
         mode = e.button === 2 || e.button === 1 || e.shiftKey || e.ctrlKey || e.metaKey ? 'pan' : 'drag';
+        if (moving && !e.button && !e.ctrlKey && !e.metaKey && !fly) { const hit = pickAt(p.x, p.y); if (hit && hit.kind === 'item') { press.item = hit; mode = 'itemPending'; } }   // pressed on an object: it may be dragged
       } else if (ptrs.size === 2) {
+        if (drag3 && o.onMoveEnd) { const id = drag3.id; try { o.onMoveEnd({id, commit: false}); } catch (err) { console.warn('3D view:', err); } }   // a second finger: not a move after all
         press = null; const [a, b] = [...ptrs.values()]; mode = 'pinch';
         pinch0 = {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, dist: cam.dist, mid: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}};
       }
@@ -2762,10 +2909,20 @@
     });
     const onMove = guard(e => {
       const p = at(e);
-      if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse') { if (painting) hover(p); else updateSpot(p.x, p.y); } return; }
+      if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse') { if (painting) hover(p); else { if (moving) hover(p); updateSpot(p.x, p.y); } } return; }
       const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, p);
       if (press && press.id === e.pointerId) press.moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
       if (fly) return;
+      if (mode === 'itemPending') {   // far enough to be a drag: move the object, if the editor agrees
+        if (!press || press.moved <= 5) return;
+        let ok = false; try { ok = !!(o.onMoveStart && o.onMoveStart({id: press.item.id})) && startMove(press.item.id); } catch (err) { console.warn('3D view:', err); }
+        if (ok) { drag3.grab = press.item.p; mode = 'item'; } else mode = 'drag';
+      }
+      if (mode === 'item' && drag3) {   // the point grabbed stays under the pointer, at the height it was grabbed
+        const q = planeAt(p.x, p.y, drag3.grab[1], viewNow());
+        if (q && o.onMoveDrag) { const r = o.onMoveDrag({id: drag3.id, dx: q[0] - drag3.grab[0], dz: q[2] - drag3.grab[2], alt: e.altKey, shift: e.shiftKey}); if (r) { drag3.off = [r.dx, r.dy || 0, r.dz]; requestDraw(); } }
+        return;
+      }
       if (mode === 'drag' || (mode === 'pan' && nav === 'walk')) { if (nav === 'walk') look(p.x - prev.x, p.y - prev.y); else orbit(p.x - prev.x, p.y - prev.y); }
       else if (mode === 'pan') panDrag(prev, p);
       else if (mode === 'pinch' && ptrs.size >= 2) {
@@ -2783,17 +2940,28 @@
     const onUp = guard(e => {
       const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
       const pr = press;
+      if (mode === 'item' && pr && pr.id === e.pointerId) {   // let go of an object being moved
+        mode = null; press = null;
+        if (drag3 && o.onMoveEnd) o.onMoveEnd({id: drag3.id, commit: e.type === 'pointerup'});
+        if (ptrs.size === 1) mode = 'drag';
+        if (moving && e.pointerType === 'mouse' && p) hover(p);
+        return;
+      }
       if (pr && pr.id === e.pointerId && e.type === 'pointerup' && !pr.button && pr.moved < 8 && performance.now() - pr.t < 600 && p && !fly) {
         if (painting && o.onPaintTap) {   // a click paints; in Walk, a click on the floor still walks you there
           const hit = pickAt(p.x, p.y);
           if (nav === 'walk' && (!hit || hit.kind !== 'wall')) tap(p.x, p.y);
           else o.onPaintTap({x: p.x, y: p.y, hit, shift: e.shiftKey, alt: e.altKey, touch: e.pointerType !== 'mouse'});
+        } else if (moving && o.onMoveTap) {   // a click on an object selects it; anywhere else, the usual (walking, zooming) and nothing selected
+          const hit = pr.item || pickAt(p.x, p.y);
+          if (hit && hit.kind === 'item') o.onMoveTap({x: p.x, y: p.y, hit, shift: e.shiftKey});
+          else { tap(p.x, p.y); o.onMoveTap({x: p.x, y: p.y, hit: null, shift: e.shiftKey}); }
         } else tap(p.x, p.y);
       }
-      if (painting && e.pointerType === 'mouse' && p) hover(p);
+      if ((painting || moving) && e.pointerType === 'mouse' && p) hover(p);
       if (!ptrs.size) { mode = null; press = null; } else if (ptrs.size === 1) { mode = 'drag'; press = null; }
     });
-    const onLeave = () => { spot.hidden = true; if (painting) hover(null); };
+    const onLeave = () => { spot.hidden = true; if (painting || moving) hover(null); };
     const onWheel = guard(e => {
       e.preventDefault(); settle(); if (fly) return;
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), p = at(e);
@@ -2834,7 +3002,7 @@
     });
     const onKeyUp = e => { keys.delete((e.key || '').toLowerCase()); };
     const onBlur = () => keys.clear();
-    const onLost = e => { e.preventDefault(); hl = null; picker = null; if (rjob) { const j = rjob; j.abort(); j.fail(new Error('The browser reset the graphics, so the render stopped.')); } lost = true; bufs = {}; coverBufs = []; texs.clear(); prog = null; pp = null; try { o.onLost && o.onLost(); } catch (_) {} };
+    const onLost = e => { e.preventDefault(); hl = null; picker = null; markBuf = null; gbufs = null; ghost = null; drag3 = null; if (rjob) { const j = rjob; j.abort(); j.fail(new Error('The browser reset the graphics, so the render stopped.')); } lost = true; bufs = {}; coverBufs = []; texs.clear(); prog = null; pp = null; try { o.onLost && o.onLost(); } catch (_) {} };
     const onRestored = guard(() => { lost = false; initGL(); upload(); try { o.onRestored && o.onRestored(); } catch (_) {} requestDraw(); });
 
     canvas.addEventListener('pointerdown', onDown);
@@ -3143,7 +3311,7 @@
     function destroyInternal() {
       if (destroyed) return;
       if (rjob) { try { rjob.abort(); } catch (_) {} rjob = null; }   // a render in progress stops with the view
-      if (hoverRaf) cancelAnimationFrame(hoverRaf); hoverRaf = 0; painting = false; host.classList.remove('painting');
+      if (hoverRaf) cancelAnimationFrame(hoverRaf); hoverRaf = 0; painting = false; host.classList.remove('painting'); moving = false; host.classList.remove('moving'); drag3 = null; ghost = null;
       destroyed = true;
       if (raf) cancelAnimationFrame(raf); raf = 0;
       if (loopRaf) cancelAnimationFrame(loopRaf); loopRaf = 0; tween = null; fly = null; keys.clear();
@@ -3175,6 +3343,16 @@
       get painting() { return painting; },
       pick(x, y) { return pickAt(x, y); },
       setHighlight(h) { if (!destroyed) setHighlight(h); },
+      /* moving: while on, pressing on an object and dragging calls options.onMoveStart({id}) (true to go ahead), then
+       * onMoveDrag({id, dx, dz, alt, shift}) -> {dx, dy, dz} (where to draw it, from where it was) as the pointer moves, and
+       * onMoveEnd({id, commit}) when it's let go; then endMove(again) (again: it didn't move after all). A click calls
+       * onMoveTap({x, y, hit, shift}); the pointer, onMoveHover({x, y, hit}). setMarks outlines objects. */
+      setMoving(on) { if (!destroyed) setMoving(on); },
+      get moving() { return moving; },
+      setMarks(m) { marks = {hover: m && m.hover || null, sel: m && Array.isArray(m.sel) ? m.sel.slice() : []}; requestDraw(); },
+      endMove(again) { if (!destroyed) endMove(again); },
+      get dragging() { return drag3 ? {id: drag3.id, off: drag3.off.slice()} : null; },
+      box(id) { return itemBox(id); },
       get rendering() { return rjob; },
       setOptions(p) { if (destroyed) return; Object.assign(o, p || {}); rebuild(model); },
       resetView() { if (destroyed) return; if (!exitWalk('fit')) { const from = viewNow(); cam = fitCam(); flyTo(from, orbitView(), 450); } },
@@ -3217,9 +3395,11 @@
         view(v) { if (v) { restore({cam: v}); draw(); } return cam ? {yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, t: cam.t.slice()} : null; },
         get busy() { return !!(tween || fly || keys.size); },
         get highlight() { return hl ? {triangles: hl.nf / 3, lines: hl.nl / 2} : null; },
+        get marks() { return moving ? {hover: marks.hover, sel: marks.sel.slice()} : null; },
+        get triangles() { return scene ? scene.solid.count / 3 : 0; },
       },
       renderNow() { draw(); },
-      pixels() {
+      pixels(raw) {   // a summary of what's on screen (raw: and the pixels themselves, bottom row first)
         draw();
         const W = canvas.width, H = canvas.height, px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
         const bg = C.bg.map(v => Math.round(v * 255)); let changed = 0, dark = 0, light = 0;
@@ -3228,7 +3408,7 @@
           if (Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]) > 24) changed++;
           const y = .3 * r + .59 * g + .11 * b; if (y < 70) dark++; else if (y > 238) light++;
         }
-        const n = W * H; return {w: W, h: H, changed: changed / n, dark: dark / n, light: light / n};
+        const n = W * H; return Object.assign({w: W, h: H, changed: changed / n, dark: dark / n, light: light / n}, raw ? {data: px} : {});
       },
     };
   }

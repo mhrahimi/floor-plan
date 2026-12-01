@@ -184,6 +184,7 @@ input.bad{border-color:var(--danger)!important;background:#fff5f5!important}
 #v3d .v3dspot{position:absolute;left:0;top:0;border:2px solid #fff;border-radius:50%;background:rgba(255,255,255,.3);box-shadow:0 0 0 1px rgba(30,35,40,.22);pointer-events:none;z-index:1}
 #v3d.walking .v3dcanvas{cursor:crosshair}
 #v3d.painting .v3dcanvas{cursor:crosshair}
+.v3dbar [data-move][aria-pressed=true]{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-ink)}
 #v3d .v3dplabel{position:absolute;left:0;top:0;z-index:2;pointer-events:none;font-size:12.5px;font-weight:650;color:var(--ink);background:rgba(255,255,255,.94);border:1px solid var(--rule);border-radius:6px;padding:2px 7px;white-space:nowrap}
 .v3dbar [data-paint][aria-pressed=true]{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-ink)}
 .v3dbar .v3dpaint{display:flex;align-items:center;gap:8px}.v3dbar .v3dpaint[hidden]{display:none}
@@ -248,7 +249,7 @@ input.bad{border-color:var(--danger)!important;background:#fff5f5!important}
 .pcnm{font-size:12px;color:var(--ink);font-weight:600;padding:0 7px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pimp{margin-top:10px}
 .srow{display:flex;gap:9px;align-items:flex-start;margin:8px 0}.srow .plink{margin-left:auto;flex:none}
-.sdot{width:20px;height:20px;border-radius:5px;overflow:hidden;flex:none;border:1px solid rgba(0,0,0,.16);margin-top:1px}.sdot svg{width:100%;height:100%;display:block}
+.sdot{width:20px;height:20px;border-radius:5px;overflow:hidden;flex:none;border:1px solid rgba(0,0,0,.16);margin-top:1px}.sdot svg,.sdot img{width:100%;height:100%;display:block;object-fit:cover}
 .srowt{min-width:0;font-size:12.5px;color:var(--ink-2);line-height:1.4}.srowt b{color:var(--ink);font-weight:600}
 .mthumb{width:40px;height:27px;border-radius:5px;object-fit:cover;flex:none;border:1px solid rgba(0,0,0,.12)}
 
@@ -810,7 +811,11 @@ function editSide(w, side, rng, fn) {
   ps = ps.map(p => { const m = (p.a + p.b) / 2; return m > A && m < B ? Object.assign({}, p, {o: fn(p.o ? Object.assign({}, p.o) : null)}) : p; });
   setSide(w, side, piecesToSide(Lw, ps));
 }
-const sidePanels = d => d.walls.flatMap(w => SIDES.flatMap(s => sideFins(sideOf(w, s)))).filter(o => o.panel).map(o => o.panel);
+/* doors that swing (single and double) can carry a finish of their own on their leaves: paint, a pattern, a panel or wallpaper */
+const DOOR_TYPES = new Set(['door', 'door2']), DOOR_WOOD = '#d6bf98';   // the wood they come in (as in 3D)
+const canFinish = o => !!o && DOOR_TYPES.has(o.type);
+function cleanDoorFin(o, panelOk) { const f = cleanFin(o, panelOk); if (f) delete f.height; return f && Object.keys(f).length ? f : null; }
+const sidePanels = d => [...d.walls.flatMap(w => SIDES.flatMap(s => sideFins(sideOf(w, s)))), ...d.openings.filter(o => canFinish(o) && o.finish).map(o => o.finish)].filter(o => o.panel).map(o => o.panel);
 /* the plan outline of a wall in pieces (as wallPolys), also cut where a side's finish changes: [{s0, s1, poly}] */
 function wallStrips(w, d, jm, cuts = []) {
   const Lw = wLen(w); if (Lw < .01) return [];
@@ -1328,10 +1333,10 @@ function normalizeDoc(src) {
   if (d.finishes && typeof d.finishes === 'object' && !Array.isArray(d.finishes)) for (const [k, v] of Object.entries(d.finishes).slice(0, 200)) { const fz = cleanFinish(Object.assign({}, v, {id: k}), false); if (fz && isMineId(fz.id)) fins[fz.id] = fz; }
   const ids = new Set(); let mx = 0, extra = 0;
   const take = (id, p) => { id = String(id ?? ''); if (id[0] !== p || ids.has(id) || id.length < 2) id = p + 'n' + (++extra); ids.add(id); const k = +id.slice(1); if (Number.isFinite(k)) mx = Math.max(mx, k); return id; };
-  const wmap = new Map();
+  const wmap = new Map(), panelOk = id => BUILTIN.has(id) || !!fins[id];
   for (const w of Array.isArray(d.walls) ? d.walls : []) {
     const nw = {id: take(w.id, 'w'), x1: N(w.x1), y1: N(w.y1), x2: N(w.x2), y2: N(w.y2), thickness: N(w.thickness, out.wallThickness) > 0 ? N(w.thickness, out.wallThickness) : out.wallThickness};
-    const panelOk = id => BUILTIN.has(id) || !!fins[id], sides = {};
+    const sides = {};
     for (const s of SIDES) {
       let src = w.sides && typeof w.sides === 'object' && !Array.isArray(w.sides) ? w.sides[s] : null;
       if (!w.sides && (w.color || w.pattern || w.cover)) {   // drawings from before sides: one finish for the whole wall, a panel on one side or both
@@ -1355,7 +1360,9 @@ function normalizeDoc(src) {
   }
   for (const o of Array.isArray(d.openings) ? d.openings : []) {
     const wid = wmap.get(String(o.wallId)); if (!wid) continue;
-    out.openings.push({id: take(o.id, 'o'), wallId: wid, type: OPTYPES.includes(o.type) ? o.type : 'door', offset: N(o.offset), width: Math.max(10, N(o.width, 80)), hinge: !!o.hinge, swing: !!o.swing, height: pos(o.height), sill: nonneg(o.sill)});
+    const no = {id: take(o.id, 'o'), wallId: wid, type: OPTYPES.includes(o.type) ? o.type : 'door', offset: N(o.offset), width: Math.max(10, N(o.width, 80)), hinge: !!o.hinge, swing: !!o.swing, height: pos(o.height), sill: nonneg(o.sill)};
+    const fz = canFinish(no) && o.finish && typeof o.finish === 'object' ? cleanDoorFin(o.finish, panelOk) : null; if (fz) no.finish = fz;
+    out.openings.push(no);
   }
   for (const r of Array.isArray(d.rooms) ? d.rooms : []) {
     const pts = (Array.isArray(r.pts) ? r.pts : []).map(p => P(N(p.x), N(p.y))); if (pts.length < 3) continue;
@@ -1511,6 +1518,7 @@ function svgCSS(ui = 1) {
 .it.hov .sym,.it.hov .symB,.it.hov .symC,.it.hov .symL{stroke:#5d6875}
 .it.sel .sym,.it.sel .symB,.it.sel .symC,.it.sel .symL,.it.sel .symA,.it.sel .symT,.it.sel .symH{stroke:${ACC}}.it.sel .symF{fill:${ACC}}
 .opJ,.opArc,.opLeaf,.opWin,.opGlass,.opDash,.opPanel{fill:none;stroke:#262a30;stroke-width:${k(1)};vector-effect:non-scaling-stroke}
+.opFill{stroke:#262a30;stroke-width:${k(.8)};vector-effect:non-scaling-stroke}
 .opLeaf{stroke-width:${k(2.2)};stroke-linecap:round}.opArc{stroke:#7f858e;stroke-width:${k(.9)}}
 .opWin,.opPanel{fill:#fff}.opWin{stroke-width:${k(1.1)}}.opDash{stroke:#7f858e;stroke-dasharray:${k(4)} ${k(3)}}
 .op.hov .opJ,.op.hov .opLeaf,.op.hov .opWin,.op.hov .opPanel{stroke:#56606d}
@@ -1542,6 +1550,7 @@ text{font-family:${FONT};paint-order:stroke;stroke:rgba(255,255,255,.92);stroke-
 .lbl{fill:#11598c;font-weight:650}
 .phalf{stroke:${ACC};stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}.phalf.erase{fill:#fff;stroke:#c0392b;stroke-dasharray:5 3}
 .pface{fill:none;stroke:${ACC};stroke-width:4;vector-effect:non-scaling-stroke;stroke-linecap:round}.pface.erase{stroke:#c0392b}
+.pdoor{fill-opacity:.55;stroke:${ACC};stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}.pdoor.erase{fill:#fff;stroke:#c0392b;stroke-dasharray:5 3}
 .plabel{fill:#1f2328;font-weight:650}`;
 }
 
@@ -1600,9 +1609,18 @@ function wallPatternDef(key) {
   if (!T) return '';
   return `<pattern id="wp-${key}" patternUnits="userSpaceOnUse" width="${T[0]}" height="${T[1]}"><path d="${T[2]}" fill="none" stroke="${st}" stroke-width=".7"/></pattern>`;
 }
+function doorColor(o) {   // the colour a finished door shows on the plan, or null
+  const fz = canFinish(o) && o.finish; if (!fz) return null;
+  const p = fz.panel && finishById(fz.panel); return p ? finPlanColor(p) : fz.color || (fz.pattern ? paintOf(null).color : null);
+}
 function openingSVG(o, w, cls = '') {
-  const a = wA(w), u = wU(w), c = add(a, mul(u, o.offset)), ang = Math.atan2(u.y, u.x) / D2R;
-  return `<g class="op${cls}" transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(ang)}) scale(${o.hinge ? -1 : 1} ${o.swing ? -1 : 1})">${openingBody(o.type, o.width, w.thickness)}</g>`;
+  const a = wA(w), u = wU(w), c = add(a, mul(u, o.offset)), ang = Math.atan2(u.y, u.x) / D2R, dc = doorColor(o);
+  let leaf = '';
+  if (dc) {   // a finished door: its leaves drawn as thin boards in its colour
+    const W = o.width, hh = w.thickness / 2, L = o.type === 'door' ? W : W / 2, R = (x, y, ww, hh2) => `<rect class="opFill" x="${f(x)}" y="${f(y)}" width="${f(ww)}" height="${f(hh2)}" style="fill:${dc}"/>`;
+    leaf = R(-W / 2, -hh - L, 4, L) + (o.type === 'door2' ? R(W / 2 - 4, -hh - L, 4, L) : '');
+  }
+  return `<g class="op${cls}" transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(ang)}) scale(${o.hinge ? -1 : 1} ${o.swing ? -1 : 1})">${leaf}${openingBody(o.type, o.width, w.thickness)}</g>`;
 }
 function opsSVG(d, o) {
   let s = '';
@@ -1878,8 +1896,8 @@ function snapAxis(a, b, p, ea, eb, skipId, tol) {   // the nearest snap for a bo
   return best;
 }
 /* raw: where the pointer puts the centre; grid: the same on the grid. Each direction snaps if it can, else keeps the grid. */
-function fitItem(raw, grid, w, h, rot, skipId) {
-  const [ux, uy] = itemAxes(rot), tol = fitTol(), hits = [];
+function fitItem(raw, grid, w, h, rot, skipId, tol = fitTol()) {
+  const [ux, uy] = itemAxes(rot), hits = [];
   let q = grid;
   for (const [a, b, ea, eb] of [[ux, uy, w / 2, h / 2], [uy, ux, h / 2, w / 2]]) {
     const probe = add(q, mul(a, dot(sub(raw, q), a)));
@@ -2693,7 +2711,17 @@ window.addEventListener('keydown', e => {
   if (mod && k === 'o') { e.preventDefault(); openDialog(); return; }
   if (ren) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeRender(); } return; }   // the render covers the 3D view: Esc closes just the render
   if (inField) return;
+  if (v3d && m3) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cancel3DMove(); } return; }   // while an object is being dragged
+  if (v3d && move3D && tool !== 'paint') {   // moving things: the keys that change the selected objects, before the 3D view's own
+    const its = [...sel].map(byId).filter(o => o && o.id[0] === 'i'), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'Escape') { stop(); if (sel.size) setSel([]); else setMove3D(false); return; }
+    if (its.length && !mod && (k === 'q' || k === 'e')) { stop(); rotateSel((k === 'e' ? 1 : -1) * (e.shiftKey ? 15 : 90)); return; }
+    if (its.length && !mod && k === 'f') { stop(); flipSel(false); return; }
+    if (its.length && (e.key === 'Delete' || e.key === 'Backspace')) { stop(); deleteSel(); return; }
+    if (its.length && mod && k === 'd') { stop(); duplicateSel(); return; }
+  }
   if (v3d) {   // the 3D view is read-only: only undo, redo and the help reach the editor; the 3D view handles its own keys
+    if (!mod && k === 'm' && !e.altKey) { e.preventDefault(); setMove3D(!move3D); return; }
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && k === 'y') { e.preventDefault(); redo(); }
     else if (e.key === '?' && !mod) { e.preventDefault(); showHelp(); }
@@ -2953,6 +2981,7 @@ function updateHint() {
   }
   if (v3d && ren) s = 'Render: a photo-like picture of the view, with daylight or lamplight bouncing around the rooms. Pick a time of day; Esc goes back to the 3D view.';
   else if (v3d && tool === 'paint') s = paint3DHint();
+  else if (v3d && move3D) s = move3DHint();
   else if (v3d) {
     const touch = penMode || matchMedia('(pointer: coarse)').matches, walking = v3d.mode === 'walk';
     s = walking ? (touch ? 'Walking: tap the floor to walk there, drag to look around, pinch to step forward or back. Overview goes back.'
@@ -2965,7 +2994,7 @@ function updateHint() {
   if (penMode && tool === 'dim' && draft && !draft.b) s = 'Tap the second point, or drag from the first point to it.';
   if (penMode && tool === 'dim' && draft && draft.b) s = 'Tap where the dimension line should sit.';
   $('#hint').textContent = s;
-  if (v3d) sync3DPaint();
+  if (v3d) { sync3DPaint(); sync3DMove(); }
 }
 
 /* ================= properties panel ================= */
@@ -3089,7 +3118,7 @@ function panelWall(p, w) {
 function panelOpening(p, o) {
   const fr = opFrame(o); if (!fr) return;
   const type = h('select', {}); OPTYPES.forEach(t => type.append(h('option', {value: t}, LIB[t].n))); type.value = o.type;
-  type.addEventListener('change', () => change(() => { const wasWin = o.type === 'window'; o.type = type.value; if (wasWin !== (o.type === 'window')) { o.height = null; o.sill = null; } }));
+  type.addEventListener('change', () => change(() => { const wasWin = o.type === 'window'; o.type = type.value; if (wasWin !== (o.type === 'window')) { o.height = null; o.sill = null; } if (!canFinish(o)) delete o.finish; syncDocFinishes(); }));
   const isDoor = o.type === 'door' || o.type === 'door2', isWin = o.type === 'window', custom = o.height > 0 || (isWin && o.sill !== null && o.sill !== undefined);
   const heightRows = isWin
     ? [row('Height', lenInput(opHeight(o), v => change(() => o.height = v), HEIGHT_LIMITS.window)),
@@ -3104,6 +3133,14 @@ function panelOpening(p, o) {
     row('From wall start', lenInput(o.offset - o.width / 2, v => change(() => { o.offset = v + o.width / 2; clampOpenings(); }))),
     row('From wall end', lenInput(fr.L - o.offset - o.width / 2, v => change(() => { o.offset = fr.L - v - o.width / 2; clampOpenings(); }))),
     h('div', {class: 'btnrow'}, isDoor ? pbtn('Flip swing', () => flipSel(false), '', 'F') : null, isDoor ? pbtn('Flip hinge', () => flipSel(true), '', 'Shift+F') : null, pbtn('Delete', deleteSel, 'danger'))));
+  if (canFinish(o)) {   // its finish: as it comes (wood), or paint, a pattern, a panel or wallpaper put on with the Paint tool
+    const fz = o.finish || {}, pn = fz.panel ? finishById(fz.panel) : null, own = !!(fz.color || fz.pattern), sw = h('span', {class: 'sdot'});
+    if (pn && !own) sw.append(swatchImg(pn, 'sdotimg')); else sw.innerHTML = own ? patSwatch(fz.pattern || 'plain', fz.color || paintOf(null).color) : patSwatch('plain', DOOR_WOOD);
+    p.append(h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'Finish'),
+      h('div', {class: 'srow'}, sw, h('div', {class: 'srowt'}, h('b', {}, own ? paintName(fz.color || paintOf(null).color, fz.pattern) : pn ? finTitle(pn) : 'Wood, as it comes'),
+        own && pn ? h('div', {}, finTitle(pn)) : null, h('div', {}, `On both faces of the ${o.type === 'door2' ? 'leaves' : 'leaf'}. To change it, use Paint (P) and ${tapWord().toLowerCase()} the door.`)),
+        own || pn ? h('button', {class: 'plink', title: 'Take the paint and panel off the door', onclick: () => change(() => { delete o.finish; syncDocFinishes(); })}, 'Clear') : null)));
+  }
   p.append(h('div', {class: 'psec tips'}, h('p', {}, 'Distances are measured along the wall’s centre line, from its end points to the edges of the opening.')));
 }
 function panelPerson(p, it) {
@@ -3742,14 +3779,65 @@ function roomSides(r) {   // the stretches of wall sides that look into a room
   }
   return out;
 }
+/* painting column by column: a stretch of a side is cut into columns from where its face starts (at a corner) or where the stretch
+ * starts, each as wide as the panel or wallpaper being put up (or as wide as you choose), so the columns follow the panels' seams.
+ * Paint and Remove use the width of the last panel chosen, so they line up with it too */
+const COL_DEFAULT = 60;
+const paintBy = () => prefs.paintBy === 'column' ? 'column' : 'wall';
+const colPanel = (b = brush()) => b.kind === 'panel' ? finishById(b.id) : prefs.panel && typeof prefs.panel.id === 'string' ? finishById(prefs.panel.id) : null;
+function colWidth(b = brush()) {
+  if (+prefs.colW > 0) return clamp(+prefs.colW, 5, 1000);
+  const f = colPanel(b); return f ? f.w : COL_DEFAULT;
+}
+function faceSpan(w, side, jm = jointMap(doc)) {   // where a side's face starts and ends, cm along the wall (past the ends at an outside corner)
+  const g = wallEnds(w, jm), s = side === 'L' ? g.s.L : g.s.R, e = side === 'L' ? g.e.L : g.e.R;
+  return [dot(sub(s, g.a), g.u), dot(sub(e, g.a), g.u)];
+}
+function columnOf(x, seg, W, jm) {   // the column at x cm along the wall, in the stretch seg (a target as segTarget gives it)
+  const Lw = wLen(seg.w), fs = seg.a < .01 || seg.b > Lw - .01 ? faceSpan(seg.w, seg.side, jm) : null;
+  const o0 = seg.a > .01 ? seg.a : fs[0], end = Math.min(seg.b > Lw - .01 ? fs[1] : seg.b, seg.b), slack = Math.max(1, W * .02);
+  let n = 1; while (n < 5000 && o0 + n * W < end - slack) n++;
+  const k = clamp(Math.floor((x - o0) / W), 0, n - 1);
+  return Object.assign({}, seg, {a: k === 0 ? seg.a : o0 + k * W, b: k === n - 1 ? seg.b : o0 + (k + 1) * W, aW: k === 0 ? seg.aW : null, bW: k === n - 1 ? seg.bW : null, col: k + 1, cols: n});
+}
+const tgWords = x => x.col ? `column ${x.col} of ${x.cols} on the ${x.label}` : `the ${x.label}`;   // "the Kitchen side", "column 2 of 5 on the Kitchen side"
+const tgShort = (x, both) => (both ? 'Both sides' : x.label) + (x.col ? `: column ${x.col} of ${x.cols}` : '');
+const doorWord = o => o.type === 'door2' ? 'double door' : 'door';
+const doorTarget = o => ({kind: 'door', o, list: [], label: doorWord(o)});
+/* a door that swings, under p on the plan: in its opening, or on the floor its leaves sweep */
+function doorAt(p, tol = 8 / view.s) {
+  for (const o of doc.openings) {
+    if (!canFinish(o)) continue;
+    const fr = opFrame(o); if (!fr) continue;
+    const q = rotP(sub(p, fr.c), -fr.ang); if (o.hinge) q.x = -q.x; if (o.swing) q.y = -q.y;
+    const hh = fr.t / 2, W = o.width, r = o.type === 'door' ? W : W / 2;
+    if (Math.abs(q.x) <= W / 2 && Math.abs(q.y) <= hh + tol * .5) return o;
+    if (q.y < -hh && (o.type === 'door' ? [-W / 2] : [-W / 2, W / 2]).some(x => Math.hypot(q.x - x, q.y + hh) <= r + tol * .5 && (x < 0 ? q.x >= x - tol * .5 : q.x <= x + tol * .5))) return o;
+  }
+  return null;
+}
 function paintTargetAt(p, tol, wallOnly) {
+  if (!wallOnly) { const o = doorAt(p, tol); if (o) return doorTarget(o); }
   const hit = paintWallAt(p, tol);
-  if (hit) { const jo = faceJoins(hit.w); return {kind: 'wall', w: hit.w, side: hit.side, s: hit.s, list: [segTarget(hit.w, hit.side, hit.s, jo)], other: segTarget(hit.w, hit.side === 'L' ? 'R' : 'L', hit.s, jo)}; }
+  if (hit) {
+    const jo = faceJoins(hit.w);
+    let one = segTarget(hit.w, hit.side, hit.s, jo), other = segTarget(hit.w, hit.side === 'L' ? 'R' : 'L', hit.s, jo);
+    if (paintBy() === 'column') { const W = colWidth(), jm = jointMap(doc); one = columnOf(hit.s, one, W, jm); other = columnOf(hit.s, other, W, jm); }
+    return {kind: 'wall', w: hit.w, side: hit.side, s: hit.s, list: [one], other};
+  }
   if (wallOnly) return null;
   const r = roomAt(p); if (!r) return null;
   const list = roomSides(r); return list.length ? {kind: 'room', room: r, list} : null;
 }
 const targetList = (tg, both) => tg.kind === 'wall' && both ? [tg.list[0], tg.other] : tg.list;
+function applyBrushToDoor(o, b) {   // Remove takes off the top layer: the panel, else the paint
+  const f = Object.assign({}, o.finish || {});
+  if (b.kind === 'paint') { f.color = b.color; f.pattern = b.pattern; }
+  else if (b.kind === 'panel') f.panel = b.id;
+  else if (f.panel) delete f.panel;
+  else { delete f.color; delete f.pattern; }
+  const c = cleanDoorFin(f, () => true); if (c) o.finish = c; else delete o.finish;
+}
 function applyBrushTo(w, side, b, rng = null) {   // on a stretch of a side (all of it without rng)
   editSide(w, side, rng, o => {
     o = o || {};
@@ -3774,7 +3862,8 @@ function paintStroke(tg) {
   if (!d.mode) d.mode = tg.kind;
   if (tg.kind !== d.mode) return;
   const b = brush();
-  for (const x of targetList(tg, d.both)) {
+  if (tg.kind === 'door') { if (!d.done.has(tg.o.id)) { d.done.add(tg.o.id); applyBrushToDoor(tg.o, b); d.changed = true; } }
+  else for (const x of targetList(tg, d.both)) {
     const key = x.w.id + x.side + Math.round(x.a); if (d.done.has(key)) continue; d.done.add(key);
     applyBrushTo(x.w, x.side, b, x); d.changed = true;
   }
@@ -3782,11 +3871,18 @@ function paintStroke(tg) {
 }
 function paintEnd(d) {
   if (d.changed && ser() !== d.before) { pushHist(d.before); afterChange(); }
-  else if (!d.mode) toast(`${tapWord()} a side of a wall, or inside a room for all of its walls.`);
+  else if (!d.mode) toast(`${tapWord()} a side of a wall or a door, or inside a room for all of its walls.`);
 }
 function pickUp(tg) {
   pickArmed = false; optsSig = '';
-  if (!tg || tg.kind !== 'wall') { toast(`${tapWord()} on a wall to pick up its paint or panel.`); updateHint(); return; }
+  if (tg && tg.kind === 'door') {
+    const f = tg.o.finish || {};
+    if (f.panel && finishById(f.panel)) setBrush('panel', {id: f.panel});
+    else if (f.color || f.pattern) setBrush('paint', {color: f.color || brush().color || PAINT0.color, pattern: f.pattern || 'plain'});
+    else { toast(`This ${tg.label} has no paint or panel of its own yet.`); updateHint(); return; }
+    toast(`Picked up ${brushName(brush())} from the ${tg.label}.`); return;
+  }
+  if (!tg || tg.kind !== 'wall') { toast(`${tapWord()} on a wall or a door to pick up its paint or panel.`); updateHint(); return; }
   const pc = pieceAt(sidePieces(tg.w, tg.side), tg.s), o = pc.o || {}, f = paintOf(pc.o);
   if (o.panel && finishById(o.panel)) setBrush('panel', {id: o.panel, height: o.height || 0});
   else setBrush('paint', {color: f.color, pattern: f.pattern});
@@ -3798,6 +3894,17 @@ function paintOverlay(o, jm) {
   const tg = paintTargetAt(cur.wp); if (!tg) return '';
   if (drag && drag.mode && tg.kind !== drag.mode) return '';
   const b = brush(), both = (drag ? drag.both : shiftDown) && tg.kind === 'wall', list = targetList(tg, both), px = o.px;
+  const lx = cur.wp.x + px(14), ly = cur.wp.y + px(28), er = b.kind === 'erase' ? ' erase' : '';
+  const fill = b.kind === 'paint' ? b.color : b.kind === 'panel' ? finPlanColor(finishById(b.id)) : '#ffffff';
+  const label = text => `<text class="plabel" x="${f(lx)}" y="${f(ly)}" font-size="${f(px(12.5))}" stroke-width="${f(px(3.6))}">${esc(text)}</text>`;
+  if (tg.kind === 'door') {   // the door's opening and the floor its leaves sweep, and the leaves
+    const fr = opFrame(tg.o), W = tg.o.width, hh = fr.t / 2, x0 = -W / 2, x1 = W / 2, r = W / 2;
+    const area = tg.o.type === 'door' ? `M${f(x0)} ${f(hh)}V${f(-hh - W)}A${f(W)} ${f(W)} 0 0 1 ${f(x1)} ${f(-hh)}V${f(hh)}Z`
+      : `M${f(x0)} ${f(hh)}V${f(-hh - r)}A${f(r)} ${f(r)} 0 0 1 0 ${f(-hh)}A${f(r)} ${f(r)} 0 0 1 ${f(x1)} ${f(-hh - r)}V${f(hh)}Z`;
+    const leaf = tg.o.type === 'door' ? `M${f(x0)} ${f(-hh)}V${f(-hh - W)}` : `M${f(x0)} ${f(-hh)}V${f(-hh - r)}M${f(x1)} ${f(-hh)}V${f(-hh - r)}`;
+    return `<g transform="translate(${f(fr.c.x)} ${f(fr.c.y)}) rotate(${f(fr.ang)}) scale(${tg.o.hinge ? -1 : 1} ${tg.o.swing ? -1 : 1})"><path class="pdoor${er}" style="fill:${fill}" d="${area}"/><path class="pface${er}" d="${leaf}"/></g>`
+      + label(tg.label[0].toUpperCase() + tg.label.slice(1));
+  }
   const pd = pp => 'M' + pp.map(q => f(q.x) + ' ' + f(q.y)).join('L') + 'Z';
   let half = '', face = '';
   for (const x of list) {   // that stretch of the side: its half of the wall, and its face
@@ -3807,20 +3914,18 @@ function paintOverlay(o, jm) {
     const a = x.a <= .5 ? (x.side === 'L' ? g.s.L : g.s.R) : at(x.a), e = x.b >= Lw - .5 ? (x.side === 'L' ? g.e.L : g.e.R) : at(x.b);
     face += `M${f(a.x)} ${f(a.y)}L${f(e.x)} ${f(e.y)}`;
   }
-  const fill = b.kind === 'paint' ? b.color : b.kind === 'panel' ? finPlanColor(finishById(b.id)) : '#ffffff';
-  const text = tg.kind === 'room' ? `${tg.room.name}: ${list.length} wall side${list.length === 1 ? '' : 's'}` : both ? 'Both sides' : tg.list[0].label;
-  const lx = cur.wp.x + px(14), ly = cur.wp.y + px(28);
-  return `<path class="phalf${b.kind === 'erase' ? ' erase' : ''}" style="fill:${fill}" d="${half}"/><path class="pface${b.kind === 'erase' ? ' erase' : ''}" d="${face}"/>`
-    + `<text class="plabel" x="${f(lx)}" y="${f(ly)}" font-size="${f(px(12.5))}" stroke-width="${f(px(3.6))}">${esc(text)}</text>`;
+  const text = tg.kind === 'room' ? `${tg.room.name}: ${list.length} wall side${list.length === 1 ? '' : 's'}` : tgShort(tg.list[0], both);
+  return `<path class="phalf${er}" style="fill:${fill}" d="${half}"/><path class="pface${er}" d="${face}"/>` + label(text);
 }
 function paintHint() {
   const tap = tapWord(), b = brush(), name = brushName(b);
-  if (pickArmed) return `${tap} a wall to pick up its paint or panel.`;
-  const tg = cur.inside ? paintTargetAt(cur.wp) : null;
+  if (pickArmed) return `${tap} a wall or a door to pick up its paint or panel.`;
+  const tg = cur.inside ? paintTargetAt(cur.wp) : null, cols = paintBy() === 'column';
   const verb = what => b.kind === 'erase' ? `take the panel or paint off ${what}` : b.kind === 'panel' ? `put ${name} on ${what}` : `paint ${what} ${name}`;
-  if (tg && tg.kind === 'wall') return `${tap} to ${verb('the ' + tg.list[0].label)}.` + (tap === 'Tap' ? ' Drag along walls to do several.' : ` Shift+${tap.toLowerCase()} does both sides; drag along walls to do several.`);
+  if (tg && tg.kind === 'door') return `${tap} to ${verb('the ' + tg.label)}.` + (tap === 'Tap' ? '' : ` Alt-click picks up its finish.`);
+  if (tg && tg.kind === 'wall') return `${tap} to ${verb(tgWords(tg.list[0]))}.` + (tap === 'Tap' ? ` Drag along walls to do several${cols ? ' columns' : ''}.` : ` Shift+${tap.toLowerCase()} does both sides; drag along walls to do several${cols ? ' columns' : ''}.`);
   if (tg && tg.kind === 'room') return `${tap} to ${verb(`the walls of ${tg.room.name}`)} (${tg.list.length} wall side${tg.list.length === 1 ? '' : 's'}).`;
-  return `${tap} a side of a wall to apply ${name}, or inside a room for all of its walls. Drag to do several. ` + (tap === 'Tap' ? 'Pick up copies a wall’s finish. Choose what to apply with the button in the bar above.' : 'Alt-click picks up a wall’s finish. Choose what to apply in the panel on the right.');
+  return `${tap} a side of a wall${cols ? ' (a column at a time)' : ''} or a door to apply ${name}, or inside a room for all of its walls. Drag to do several. ` + (tap === 'Tap' ? 'Pick up copies a finish. Choose what to apply with the button in the bar above.' : 'Alt-click picks up a finish. Choose what to apply in the panel on the right.');
 }
 
 /* ----- painting in the 3D view: the same brush and the same targets as on the plan. The 3D view says what's under the pointer
@@ -3828,7 +3933,8 @@ function paintHint() {
  * wall, so a wall running past several rooms is still done a room at a time ----- */
 let p3 = null, p3sig = '';   // p3: the last thing under the pointer in 3D, {x, y, hit, tg}
 function paint3DTarget(hit) {
-  if (!hit || !hit.p || hit.kind === 'other') return null;
+  if (hit && hit.kind === 'door') { const o = byId(hit.id); return canFinish(o) ? doorTarget(o) : null; }
+  if (!hit || !hit.p || hit.kind === 'other' || hit.kind === 'item') return null;
   const x = hit.p[0], z = hit.p[2], n = hit.n || [0, 1, 0];
   if (hit.kind === 'floor') { const r = roomAt(P(x, z)); if (!r) return null; const list = roomSides(r); return list.length ? {kind: 'room', room: r, list} : null; }
   const hz = Math.hypot(n[0], n[2]), q = hz > .5 ? P(x + n[0] / hz * 1.5, z + n[2] / hz * 1.5) : P(x, z);   // just off the face that was hit; on top of a wall, the half it's in
@@ -3847,14 +3953,25 @@ function targetQuads3D(list) {   // the wall faces a target covers, as quads in 
   }
   return out;
 }
-function show3DPaintTarget() {   // the highlight on the walls a click would change, and a label by the pointer
+/* the faces of a door's leaves in 3D as the 3D view builds them (open, square to the wall), a little in front of each */
+function doorQuads3D(o) {
+  const fr = opFrame(o); if (!fr) return [];
+  const Lw = fr.L, s0 = clamp(o.offset - o.width / 2, 0, Lw), s1 = clamp(o.offset + o.width / 2, 0, Lw), W = s1 - s0; if (W < .5) return [];
+  const c = add(fr.a, mul(fr.u, (s0 + s1) / 2)), t = fr.t / 2, top = clamp(opSill(o) + opHeight(o), 10, heightOver(wallProfile(fr.w, Lw), s0, s1));
+  const fx = o.hinge ? -1 : 1, fy = o.swing ? -1 : 1, at = (x, y, z) => { const q = add(c, add(mul(fr.u, x * fx), mul(fr.n, y * fy))); return [q.x, z, q.y]; };
+  const leaves = o.type === 'door' ? [[-W / 2, -W / 2 + 4, W * .97]] : [[-W / 2, -W / 2 + 4, W / 2 * .97], [W / 2 - 4, W / 2, W / 2 * .97]], out = [];
+  for (const [xa, xb, L] of leaves) for (const x of [xa - 2, xb + 2]) out.push([at(x, -t, 1), at(x, -t - L, 1), at(x, -t - L, top - 1), at(x, -t, top - 1)]);
+  return out;
+}
+function show3DPaintTarget() {   // the highlight on the walls (or the door) a click would change, and a label by the pointer
   if (!v3d || !v3d.ctrl) return;
   const tg = p3 && p3.tg, el = $('#v3dPLabel');
-  if (!tg || tool !== 'paint' || (pickArmed && tg.kind !== 'wall')) { v3d.ctrl.setHighlight(null); if (el) el.hidden = true; return; }
-  const b = brush(), both = !pickArmed && shiftDown && tg.kind === 'wall', list = pickArmed ? [tg.list[0]] : targetList(tg, both);
+  if (!tg || tool !== 'paint' || (pickArmed && tg.kind === 'room')) { v3d.ctrl.setHighlight(null); if (el) el.hidden = true; return; }
+  const b = brush(), both = !pickArmed && shiftDown && tg.kind === 'wall', list = tg.kind === 'door' ? [] : pickArmed ? [tg.list[0]] : targetList(tg, both);
   const fill = pickArmed || b.kind === 'erase' ? '#ffffff' : b.kind === 'panel' ? finPlanColor(finishById(b.id)) : b.color;
-  v3d.ctrl.setHighlight({quads: targetQuads3D(list), fill, line: b.kind === 'erase' && !pickArmed ? '#bf3a3a' : '#1f7fc0'});
-  const text = pickArmed ? `Pick up from the ${tg.list[0].label}` : tg.kind === 'room' ? `${tg.room.name}: ${list.length} wall side${list.length === 1 ? '' : 's'}` : both ? 'Both sides' : tg.list[0].label;
+  v3d.ctrl.setHighlight({quads: tg.kind === 'door' ? doorQuads3D(tg.o) : targetQuads3D(list), fill, line: b.kind === 'erase' && !pickArmed ? '#bf3a3a' : '#1f7fc0'});
+  const name = tg.kind === 'door' ? tg.label : tg.kind === 'wall' ? tg.list[0].label : '';
+  const text = pickArmed ? `Pick up from the ${name}` : tg.kind === 'door' ? name[0].toUpperCase() + name.slice(1) : tg.kind === 'room' ? `${tg.room.name}: ${list.length} wall side${list.length === 1 ? '' : 's'}` : tgShort(tg.list[0], both);
   if (el) { el.textContent = text; el.style.transform = `translate(${Math.round(p3.x + 14)}px, ${Math.round(p3.y + 18)}px)`; el.hidden = false; }
 }
 function paint3DHover(info) {
@@ -3865,24 +3982,26 @@ function paint3DTap(info) {   // a click (or tap) in 3D: one stroke, one undo
   if (!v3d || tool !== 'paint') return;
   if (narrow() && document.body.classList.contains('showRight')) { document.body.classList.remove('showRight'); return; }   // a tap beside the open palette closes it
   const tg = paint3DTarget(info.hit);
-  if (info.alt || pickArmed) { pickUp(tg && tg.kind === 'wall' ? tg : null); paint3DHover(info.touch ? null : info); return; }
-  if (!tg) { toast(`${tapWord()} the side of a wall${v3d.mode === 'walk' ? '' : ', or a floor for all of the room’s walls'}.`); return; }
+  if (info.alt || pickArmed) { pickUp(tg && tg.kind !== 'room' ? tg : null); paint3DHover(info.touch ? null : info); return; }
+  if (!tg) { toast(`${tapWord()} the side of a wall or a door${v3d.mode === 'walk' ? '' : ', or a floor for all of the room’s walls'}.`); return; }
   drag = {type: 'paint', before: ser(), done: new Set(), mode: tg.kind, both: !!info.shift && tg.kind === 'wall', changed: false};
   paintStroke(tg); const d = drag; drag = null; paintEnd(d);
   paint3DHover(info.touch ? null : info);   // the walls were rebuilt: show again what's under the pointer
 }
 function paint3DHint() {
   const tap = tapWord(), b = brush(), name = brushName(b), tg = p3 && p3.tg, walking = v3d && v3d.mode === 'walk';
-  if (pickArmed) return `Painting: ${tap.toLowerCase()} a wall to pick up its paint or panel.`;
+  if (pickArmed) return `Painting: ${tap.toLowerCase()} a wall or a door to pick up its paint or panel.`;
   const verb = what => b.kind === 'erase' ? `take the panel or paint off ${what}` : b.kind === 'panel' ? `put ${name} on ${what}` : `paint ${what} ${name}`;
-  if (tg && tg.kind === 'wall') return `${tap} to ${verb('the ' + tg.list[0].label)}.` + (tap === 'Tap' ? '' : ' Shift+click does both sides; Alt+click picks up its finish.') + ' Esc stops painting.';
+  if (tg && tg.kind === 'door') return `${tap} to ${verb('the ' + tg.label)}.` + (tap === 'Tap' ? '' : ' Alt+click picks up its finish.') + ' Esc stops painting.';
+  if (tg && tg.kind === 'wall') return `${tap} to ${verb(tgWords(tg.list[0]))}.` + (tap === 'Tap' ? '' : ' Shift+click does both sides; Alt+click picks up its finish.') + ' Esc stops painting.';
   if (tg && tg.kind === 'room') return `${tap} to ${verb(`the walls of ${tg.room.name}`)} (${tg.list.length} wall side${tg.list.length === 1 ? '' : 's'}). Esc stops painting.`;
-  return `Painting in 3D: ${tap.toLowerCase()} the side of a wall to apply ${name}${walking ? '' : ', or a floor for all of the room’s walls'}. Drag to look around. `
+  return `Painting in 3D: ${tap.toLowerCase()} the side of a wall${paintBy() === 'column' ? ' (a column at a time)' : ''} or a door to apply ${name}${walking ? '' : ', or a floor for all of the room’s walls'}. Drag to look around. `
     + (tap === 'Tap' ? 'Choose what to apply with the brush button in the bar.' : 'Choose what to apply in the panel on the right; Esc stops painting.');
 }
 function sync3DPaint() {   // the 3D view paints while the Paint tool is on; its bar shows the brush and Pick up
   if (!v3d || !v3d.ctrl) return;
   const on = tool === 'paint';
+  if (on && move3D) { move3D = false; h3 = null; }
   if (v3d.ctrl.painting !== on) { v3d.ctrl.setPainting(on); if (!on) { p3 = null; const el = $('#v3dPLabel'); if (el) el.hidden = true; } }
   const pb = $('#v3dBar [data-paint]'); if (pb) pb.setAttribute('aria-pressed', String(on));
   const box = $('#v3dPaint'), sig = on ? JSON.stringify(brush()) + pickArmed : '';
@@ -3896,6 +4015,72 @@ function sync3DPaint() {   // the 3D view paints while the Paint tool is on; its
     }
   }
   if (on) show3DPaintTarget();
+}
+/* ----- moving things in the 3D view: drag an object and it slides over the floor, snapping against walls and other objects
+ * just as on the plan; click one to select it, then turn, mirror or remove it, or change it in the panel ----- */
+let move3D = false, m3 = null, h3 = null;   // m3: the object being dragged {it, c0, c, base0}; h3: the object under the pointer
+const itemName = it => it.type === 'custom' ? (it.name || 'Custom object') : it.label || (LIB[it.type] && (LIB[it.type].full || LIB[it.type].n)) || 'Object';
+function setMove3D(on) {
+  move3D = !!on && !!v3d;
+  if (move3D && tool === 'paint') setTool('select');
+  if (!move3D) { h3 = null; const el = $('#v3dPLabel'); if (el) el.hidden = true; }
+  updateHint();
+}
+function sync3DMove() {   // the 3D view moves things while Move is on; outlines round the selected objects and the one under the pointer
+  if (!v3d || !v3d.ctrl) return;
+  if (move3D && tool === 'paint') move3D = false;
+  if (v3d.ctrl.moving !== move3D) v3d.ctrl.setMoving(move3D);
+  const b = $('#v3dBar [data-move]'); if (b) b.setAttribute('aria-pressed', String(move3D));
+  if (move3D) v3d.ctrl.setMarks({hover: h3 ? h3.id : null, sel: [...sel].filter(id => id[0] === 'i' && byId(id))});
+}
+function move3DHover(info) {
+  const it = info && info.hit && info.hit.kind === 'item' ? byId(info.hit.id) : null;
+  h3 = it ? {id: it.id, x: info.x, y: info.y} : null;
+  const el = $('#v3dPLabel');
+  if (el) { if (it && !m3) { el.textContent = itemName(it); el.style.transform = `translate(${Math.round(info.x + 14)}px, ${Math.round(info.y + 18)}px)`; el.hidden = false; } else el.hidden = true; }
+  updateHint();
+}
+function move3DTap(info) {
+  const it = info.hit && info.hit.kind === 'item' ? byId(info.hit.id) : null;
+  if (it) { if (info.shift) { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); setSel([...sel]); } else setSel([it.id]); }
+  else if (sel.size) setSel([]);
+  else updateHint();
+}
+function move3DStart(info) {
+  const it = byId(info.id); if (!it || m3) return false;
+  if (!sel.has(it.id) || sel.size !== 1) setSel([it.id]);
+  m3 = {it, c0: P(it.x, it.y), c: P(it.x, it.y), base0: ON_SURFACE.has(it.type) ? surfaceUnder(it) : 0};
+  const el = $('#v3dPLabel'); if (el) el.hidden = true;
+  updateHint(); return true;
+}
+function move3DDrag(info) {   // where the object goes for a pointer moved by (dx, dz): snapped as on the plan, on whatever it lands on
+  if (!m3) return null;
+  const it = m3.it, raw = P(info.dx, info.dz), free = !prefs.snap || info.alt;
+  let d = raw;
+  if (!free) { const st = snapStep(1.5); d = P(Math.round(raw.x / st) * st, Math.round(raw.y / st) * st); }
+  let c = add(m3.c0, d);
+  if (!free) c = fitItem(add(m3.c0, raw), c, it.w, it.h, it.rot, it.id, matchMedia('(pointer: coarse)').matches ? 12 : 8).c;
+  if (info.shift) { const dd = sub(c, m3.c0); c = Math.abs(dd.x) > Math.abs(dd.y) ? P(c.x, m3.c0.y) : P(m3.c0.x, c.y); }   // in line with where it was
+  m3.c = c;
+  let dy = 0;
+  if (ON_SURFACE.has(it.type)) { const x0 = it.x, y0 = it.y; it.x = c.x; it.y = c.y; dy = surfaceUnder(it) - m3.base0; it.x = x0; it.y = y0; }
+  return {dx: c.x - m3.c0.x, dz: c.y - m3.c0.y, dy};
+}
+function move3DEnd(info) {
+  const d = m3; m3 = null; if (!d || !v3d || !v3d.ctrl) { updateHint(); return; }
+  const moved = info.commit && dist(d.c, d.c0) > .05;
+  v3d.ctrl.endMove(!moved);
+  if (moved) change(() => { d.it.x = Math.round(d.c.x * 1000) / 1000; d.it.y = Math.round(d.c.y * 1000) / 1000; });
+  updateHint();
+}
+function cancel3DMove() { if (m3) move3DEnd({commit: false}); }
+function move3DHint() {
+  const tap = tapWord(), its = [...sel].map(byId).filter(o => o && o.id[0] === 'i');
+  if (m3) return `Moving: ${itemName(m3.it)}. It snaps against walls and other objects` + (tap === 'Tap' ? '.' : '; hold Alt (Option on a Mac) to move freely, Shift to keep in line. Esc puts it back.');
+  if (h3 && !sel.has(h3.id)) { const it = byId(h3.id); if (it) return `${itemName(it)}: drag to move, ${tap.toLowerCase()} to select.`; }
+  if (its.length === 1) return `${itemName(its[0])} selected: drag it to move it` + (tap === 'Tap' ? '; change it in the panel.' : '; Q and E turn it (Shift for 15°), F mirrors it, Delete removes it, and the panel changes it. Esc lets go.');
+  if (its.length > 1) return `${its.length} objects selected: Q and E turn them, Delete removes them. Esc lets go.`;
+  return `Moving: drag a piece of furniture to move it, or ${tap.toLowerCase()} one to select it. Drag anywhere else to look around` + (tap === 'Tap' ? '.' : '; Esc stops.');
 }
 /* on a phone or a narrow window the palette is a drawer over the plan: choosing what to apply closes it, so the walls are there to tap */
 const narrow = () => matchMedia('(max-width: 980px)').matches;   // the side panels are drawers over the plan
@@ -3917,19 +4102,31 @@ function panelPaint(p) {
   const mine = b.kind === 'paint' ? finLib.colors.find(c => c.hex === b.color) : null;
   if (mine) acts.append(h('button', {class: 'plink', onclick: () => finishDialog(mine, 'color')}, 'Edit this colour…'));
   else if (b.kind === 'paint' && !WALL_COLORS.some(c => c[0] === b.color)) acts.append(h('button', {class: 'plink', onclick: () => colorDialog({hex: b.color}, false)}, 'Save this colour…'));
-  const sec1 = h('div', {class: 'psec'}, h('div', {class: 'ph'}, 'Paint walls'), cur, acts.childNodes.length ? acts : null);
+  const sec1 = h('div', {class: 'psec'}, h('div', {class: 'ph'}, 'Paint walls and doors'), cur, acts.childNodes.length ? acts : null);
   if (b.kind === 'panel') {   // how high the panel goes
     const part = b.height > 0;
     sec1.append(h('div', {class: 'pblock'}, h('span', {}, 'Height'), segCtl([['full', 'To the ceiling'], ['part', 'Part way up']], part ? 'part' : 'full',
       v => setBrush('panel', {height: v === 'full' ? 0 : (prefs.panel && prefs.panel.lastH) || fin.height || (fin.h >= 120 ? 120 : Math.floor(120 / fin.h) * fin.h)}), 'Height')));   // whole tiles up to about 120 cm
     if (part) sec1.append(row('Up to', lenInput(b.height, v => setBrush('panel', {height: v, lastH: v}), {min: 5, max: 2000})));
   }
+  {   // a whole side of a wall at a time, or a column at a time
+    const by = paintBy(), again = () => { savePrefs(); optsSig = ''; renderPanel(); updateHint(); requestRender(); if (v3d) show3DPaintTarget(); };
+    sec1.append(h('div', {class: 'pblock'}, h('span', {}, 'Apply to'), segCtl([['wall', 'Whole wall'], ['column', 'By column']], by, v => { prefs.paintBy = v; again(); }, 'Apply to')));
+    if (by === 'column') {
+      const pf = colPanel(b), unit = pf && pf.type === 'image' ? 'roll' : pf && pf.type === 'subway' ? 'sheet' : 'panel', set = +prefs.colW > 0;
+      sec1.append(row('Column width', lenInput(colWidth(b), v => { prefs.colW = v; again(); }, {min: 5, max: 1000})));
+      sec1.append(h('div', {class: 'pnote'}, set && pf && Math.abs(pf.w - prefs.colW) > .05
+        ? h('button', {class: 'plink', onclick: () => { delete prefs.colW; again(); }}, `Make them one ${unit} wide (${fmtLen(pf.w)})`)
+        : !set && pf ? `One ${unit} of ${pf.name} wide, so the columns line up with its seams. They start at the beginning of each wall.`
+        : 'The columns start at the beginning of each wall.'));
+    }
+  }
   sec1.append(h('p', {class: 'ptips'}, v3d ? (tapWord() === 'Tap'
-    ? 'Tap the side of a wall in the 3D view to apply it (on a wall that runs past more than one room, the part in that room), or, in Overview, a floor for all of the room’s walls. To copy a wall’s finish, tap Pick up, then the wall.'
-    : 'Click the side of a wall in the 3D view to apply it (on a wall that runs past more than one room, the part in that room), or, in Overview, a floor for all of the room’s walls. Shift-click does both sides of a wall; Alt-click (Option-click) a wall picks up its finish.')
+    ? 'Tap the side of a wall or a door in the 3D view to apply it (on a wall that runs past more than one room, the part in that room), or, in Overview, a floor for all of the room’s walls. To copy a wall’s finish, tap Pick up, then the wall.'
+    : 'Click the side of a wall or a door in the 3D view to apply it (on a wall that runs past more than one room, the part in that room), or, in Overview, a floor for all of the room’s walls. Shift-click does both sides of a wall; Alt-click (Option-click) a wall picks up its finish.')
     : tapWord() === 'Tap'
-    ? 'Tap a side of a wall to apply it (on a wall that runs past more than one room, the part in that room), or tap inside a room for all of its walls. Drag along walls to do several. To copy a wall’s finish, tap Pick up, then the wall.'
-    : 'Click a side of a wall to apply it (on a wall that runs past more than one room, the part in that room), or inside a room for all of its walls. Drag along walls to do several; Shift does both sides of a wall. Alt-click (Option-click) a wall picks up its finish.'));
+    ? 'Tap a side of a wall or a door to apply it (on a wall that runs past more than one room, the part in that room), or tap inside a room for all of its walls. Drag along walls to do several. To copy a wall’s finish, tap Pick up, then the wall.'
+    : 'Click a side of a wall or a door to apply it (on a wall that runs past more than one room, the part in that room), or inside a room for all of its walls. Drag along walls to do several; Shift does both sides of a wall. Alt-click (Option-click) a wall picks up its finish.'));
   const swb = (c, n) => { const x = h('button', {type: 'button', class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(b.kind === 'paint' && b.color === c), style: `background:${c}`}); x.addEventListener('click', () => { setBrush('paint', {color: c}); pickDone(); }); return x; };
   const any = h('input', {type: 'color', class: 'swc', title: 'Any colour', 'aria-label': 'Any colour'}); any.value = pa.color;
   any.addEventListener('change', () => { setBrush('paint', {color: any.value.toLowerCase()}); pickDone(); });
@@ -4172,8 +4369,8 @@ function importFinishFile() {
 /* pictures of your own wallpaper used in drawings, to put in an exported file */
 function finishImagesFor(docs) {
   const out = {};
-  for (const d of docs) for (const w of d.walls || []) for (const s of SIDES) for (const o of sideFins(w.sides && w.sides[s])) {
-    const id = o && o.panel; if (!isMineId(id) || out[id]) continue;
+  for (const d of docs) for (const id of sidePanels({walls: d.walls || [], openings: d.openings || []})) {   // on walls and on doors
+    if (!isMineId(id) || out[id]) continue;
     const f = finLib.panels.find(p => p.id === id); if (f && f.img) out[id] = f.img;
   }
   return Object.keys(out).length ? out : null;
@@ -4201,11 +4398,13 @@ function showHelp() {
     h('p', {}, 'Switch to 3D in the bottom-left corner of the canvas to look at your plan in 3D. In Overview, drag to turn the model, right-drag (or two fingers) to move it, and scroll or pinch to zoom toward the pointer; double-click or double-tap a spot to zoom in on it. Arrow keys turn, W A S D move, + and − zoom, and 0 shows the whole plan again.'),
     h('p', {}, 'Walk puts you inside at eye level. Click or tap the floor to walk there, drag to look around, or use W A S D and the arrow keys (hold Shift to hurry). Walls and windows stop you; doorways let you through. Esc or Overview takes you back out.'),
     h('p', {}, 'Render (in the bar at the top) turns the current view into a photo-like picture: sunlight and shadows, daylight coming in through the windows, and light bouncing off walls and floors. Choose Morning, Midday, Evening (low sun, lamps on) or Night (the room lights on). It sharpens over a minute or two; Stop keeps it as it is, and Save image saves it as a PNG. In Walk, renders have ceilings and room lights, so they look like a photo taken in the room. The sun is placed to suit the view, since a plan doesn’t say which way is north.'),
-    h('p', {}, 'Paint works in 3D too. Choose Paint in the bar at the top (or press P), pick a paint, panel or wallpaper in the panel on the right, and click the side of a wall: the face under the pointer lights up in that colour, labelled with the room it faces, and a wall that runs past several rooms is done a room at a time, as on the plan. In Overview, clicking a floor does every wall facing into that room; in Walk, clicking the floor still walks you there. Shift-click does both sides of a wall, Alt-click (or Pick up) copies a wall’s finish, and each click is one undo. Drag to look around as usual; Esc stops painting.'),
-    h('p', {}, 'Apart from painting, the 3D view shows your plan; editing happens in Plan view, and changes you make in the panel or with undo appear in 3D straight away. Furniture, people and room names can be turned off in the bar at the top, and Save image keeps a picture of the current view. When you come back to 3D, it opens where you left it.'),
+    h('p', {}, 'Paint works in 3D too. Choose Paint in the bar at the top (or press P), pick a paint, panel or wallpaper in the panel on the right, and click the side of a wall: the face under the pointer lights up in that colour, labelled with the room it faces, and a wall that runs past several rooms is done a room at a time (or a column at a time, with By column), as on the plan. Click a door to paint it or put a panel on it. In Overview, clicking a floor does every wall facing into that room; in Walk, clicking the floor still walks you there. Shift-click does both sides of a wall, Alt-click (or Pick up) copies a wall’s finish, and each click is one undo. Drag to look around as usual; Esc stops painting.'),
+    h('p', {}, 'Move (in the bar at the top, or press M) lets you rearrange furniture in 3D. Drag an object and it slides over the floor, snapping against walls and other objects as on the plan (hold Alt, or Option on a Mac, to move it freely, and Shift to keep it in line); things like a printer or a vase land on the desk or table you drop them on. Click an object to select it: Q and E turn it (Shift for 15°), F mirrors it, Delete removes it, and the panel on the right changes its size, height and the rest. Each move is one undo. Dragging anywhere else still looks around, and in Walk, clicking the floor still walks you there. Esc lets go of the selection, then stops moving.'),
+    h('p', {}, 'Furniture in 3D is made of its materials: wood with its grain running along each part, fabric on sofas, beds and chairs, brushed metal, and stone worktops. Renders use them too.'),
+    h('p', {}, 'Apart from painting and moving furniture, the 3D view shows your plan; editing happens in Plan view, and changes you make in the panel or with undo appear in 3D straight away. Furniture, people and room names can be turned off in the bar at the top, and Save image keeps a picture of the current view. When you come back to 3D, it opens where you left it.'),
     h('div', {class: 'keys'}, ...K('Arrow keys', 'Overview: turn the model. Walk: ↑ ↓ walk, ← → turn'), ...K('W A S D', 'Overview: move the view. Walk: walk, and step sideways'),
       ...K('Q / E', 'Walk: turn left or right'), ...K('Shift (hold)', 'Walk faster'), ...K('+ / −', 'Overview: zoom in and out'), ...K('0', 'Show the whole plan'),
-      ...K('P', 'Paint walls in 3D (Esc stops)'), ...K('Esc', 'Close a render, stop painting, out of Walk, then back to the plan'), ...K('?', 'This help, from the plan or the 3D view')),
+      ...K('M', 'Move furniture in 3D (Esc stops)'), ...K('Q / E, F, Delete', 'Moving: turn, mirror or remove what’s selected'), ...K('P', 'Paint walls in 3D (Esc stops)'), ...K('Esc', 'Close a render, stop painting, out of Walk, then back to the plan'), ...K('?', 'This help, from the plan or the 3D view')),
     h('h3', {}, 'People'),
     h('p', {}, 'Under People in the library, choose Male or Female, then Standing, Walking, Sitting or Wheelchair and click to place a person for scale. Select one to change their pose, style or height. People can be hidden in PNG exports and in 3D.'),
     h('h3', {}, 'Heights'),
@@ -4216,6 +4415,8 @@ function showHelp() {
     h('p', {}, 'Desks and tables (the dining table, round table, desk, conference table and L-shaped desk) come with chairs or without. Choose With chairs or No chairs in the bar while placing one, or under Chairs in the panel for one you have placed. Width and depth are the whole footprint, and the panel also gives the other size: the table itself, or what it takes up with its chairs. Switching keeps the top where it is and the same size. An L-shaped desk’s chair sits in the corner of the L, so its size is the same either way; Mirror puts the return on the other side.'),
     h('h3', {}, 'Paint, panels and wallpaper'),
     h('p', {}, 'Choose Paint (P) in the toolbar. The panel on the right holds everything you can put on a wall: paint colours and patterns, the panels and wallpaper, and Remove. Pick one, then click a side of a wall: the side under the pointer lights up in that colour, labelled with the room it faces. A wall that runs past more than one room is done a room at a time: the part in the room you point at, up to the wall between the rooms (if that wall is moved later, the paint follows it). Drag along walls to do several in one go, click inside a room to do every wall facing into it, and hold Shift for both sides of a wall. Remove takes off a panel, or the paint if there is no panel. Alt-click (Option-click on a Mac), or Pick up in the bar, copies a wall’s finish onto the brush. Each stroke is one undo.'),
+    h('p', {}, 'Whole wall or by column: Apply to in the palette chooses. Whole wall does a side (a room’s part of it) at a time. By column does one column at a time: the side is cut into columns from where it starts, each as wide as the panel or wallpaper on the brush, so they line up with its seams (paint and Remove use the width of the last panel you chose). Change Column width for any other width. The label by the pointer says which column it is, such as column 2 of 5; drag along a wall to do several, and columns next to each other with the same finish join up.'),
+    h('p', {}, 'Doors: a door or double door takes paint, a pattern, a panel or wallpaper too. With Paint on, click the door (in its opening or on the floor its leaf sweeps) on the plan, or the door itself in 3D. It goes on both faces of the leaf, the plan shows the leaf in its colour, and Remove takes it off again. Select a door to see its finish and clear it. Doors you haven’t painted stay wood.'),
     h('p', {}, 'Each side of a wall has its own paint, and a panel or wallpaper can go over it, all the way up or part way (choose Part way up before you click). On the plan, each half of a wall shows its side’s colour, and a panel shows as a strip of its colour along that face; in 3D, each face of a wall has its own colour and panels are built on it. Doors keep their casings clear and windows their sills.'),
     h('p', {}, 'Select a wall to see what is on each side (or on each room’s part of it), how much a panel covers and how many to buy, and to clear a side or a part. With nothing selected, the panel adds up every panel and wallpaper the drawing uses, and Walls sets the colour of every side you haven’t painted.'),
     h('p', {}, 'Twenty-two panels come with the app, at their real sizes and colours, with the price each shop listed on ' + PANEL_DATE + ': MURdesign, MSI, YU LI 3DH, AKUMAX, STICKEEP, Art3d (slats, bamboo, the diamond and crossing-lines tiles in black and white, and a subway tile backsplash), WOWSTAR, Artika, Home Decorators, TONOR, Zenwood and HDG. Four are marked Best value, Top rated, Premium and Real wood.'),
@@ -4296,7 +4497,7 @@ function wire() {
    The viewer lives in view3d.js and is loaded only when 3D is opened, so the editor never
    depends on it. It gets a plain copy of the drawing and can't change it. If it fails in any
    way, it is closed and the plan carries on. */
-const V3D_API = 13, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
+const V3D_API = 15, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
 let v3d = null, v3dLoading = null, v3dLast = null;   // v3dLast: how the 3D view was left, to pick up there next time
 const v3dKey = () => current.id || 'unsaved:' + doc.name;
 function v3dOptions() { return Object.assign({furniture: true, people: true, labels: true}, prefs.v3d || {}); }
@@ -4391,13 +4592,16 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
     const s0 = clamp(o.offset - o.width / 2, 0, Lw), s1 = clamp(o.offset + o.width / 2, 0, Lw); if (s1 - s0 < .5) continue;
     const p0 = add(a, mul(u, s0)), p1 = add(a, mul(u, s1)), c = add(a, mul(u, (s0 + s1) / 2));
     const wallH = heightOver(profiles.get(w.id) || [], s0, s1), sill = opSill(o), fin = sideFinish(w, 'L', doc, (s0 + s1) / 2), fR = sideFinish(w, 'R', doc, (s0 + s1) / 2);
-    openings.push({type: o.type, quad: [add(p0, mul(n, t)), add(p1, mul(n, t)), add(p1, mul(n, -t)), add(p0, mul(n, -t))].map(q => ({x: q.x, y: q.y})),
+    const df = canFinish(o) && o.finish ? o.finish : null, dp = df && df.panel ? finishById(df.panel) : null;
+    if (dp && !finishes[dp.id]) finishes[dp.id] = finishWithImg(dp);
+    openings.push({id: o.id, type: o.type, quad: [add(p0, mul(n, t)), add(p1, mul(n, t)), add(p1, mul(n, -t)), add(p0, mul(n, -t))].map(q => ({x: q.x, y: q.y})),
       center: {x: c.x, y: c.y}, u: {x: u.x, y: u.y}, n: {x: n.x, y: n.y}, width: s1 - s0, thickness: w.thickness, hinge: !!o.hinge, swing: !!o.swing,
-      wallH, sill, head: sill + opHeight(o), color: fin.color, pattern: fin.pattern, faces: {L: {color: fin.color, pattern: fin.pattern}, R: {color: fR.color, pattern: fR.pattern}}});
+      wallH, sill, head: sill + opHeight(o), color: fin.color, pattern: fin.pattern, faces: {L: {color: fin.color, pattern: fin.pattern}, R: {color: fR.color, pattern: fR.pattern}},
+      ...(df ? {fin: {color: df.color || null, pattern: df.pattern || null, panel: dp ? dp.id : null}} : {})});
   }
   return {api: V3D_API, defaultHeight: doc.ceilingHeight, walls, openings, finishes, panels,
     rooms: doc.rooms.map(r => { const l = roomLabelPos(r); return {name: r.name, color: r.color, ceiling: roomCeiling(r), pts: r.pts.map(q => ({x: q.x, y: q.y})), label: {x: l.x, y: l.y}}; }),
-    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, chairs: LIB[it.type] && LIB[it.type].chairs ? it.chairs !== false : null, base: ON_SURFACE.has(it.type) ? surfaceUnder(it) : 0,
+    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {id: it.id, type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, chairs: LIB[it.type] && LIB[it.type].chairs ? it.chairs !== false : null, base: ON_SURFACE.has(it.type) ? surfaceUnder(it) : 0,
       zH: hasHeight(it) ? objH(it) : null, zE: hasElev(it) ? objE(it) : 0, color: it.type === 'custom' ? it.color : null, shape: it.type === 'custom' ? it.shape : null}; })};
 }
 const emptyFor3D = () => !(doc.walls.length || doc.rooms.length || doc.items.length);
@@ -4426,11 +4630,16 @@ async function open3D() {
       onMode: m => { if (v3d === token) { set3DMode(m); if (tool === 'paint') paint3DHover(null); } },
       onPaintHover: info => { if (v3d === token) paint3DHover(info); },
       onPaintTap: info => { if (v3d === token) paint3DTap(info); },
+      onMoveHover: info => { if (v3d === token) move3DHover(info); },
+      onMoveTap: info => { if (v3d === token) move3DTap(info); },
+      onMoveStart: info => v3d === token && move3DStart(info),
+      onMoveDrag: info => v3d === token ? move3DDrag(info) : null,
+      onMoveEnd: info => { if (v3d === token) move3DEnd(info); },
       onClose: close3D,
       onError: err => fail3D('The 3D view ran into a problem and was closed.', err),
       onLost: () => status3D('The browser reset the graphics. If the 3D view doesn’t come back, go back to the plan and open it again.', true),
       onRestored: () => status3D(emptyFor3D() ? EMPTY_3D : '', true),
-      isBlocked: e => !$('#modal').hidden || !!ren || !!(e.target && e.target.matches && e.target.matches('input,textarea,select'))}));
+      isBlocked: e => !$('#modal').hidden || !!ren || !!m3 || !!(e.target && e.target.matches && e.target.matches('input,textarea,select'))}));
   } catch (e) {
     fail3D(e && e.code === 'nowebgl' ? 'The 3D view needs WebGL, which isn’t available in this browser.' : 'The 3D view could not start.', e);
     return;
@@ -4447,8 +4656,8 @@ function set3DMode(m) {   // Overview or Walk: the bar's switch, the cursor and 
 }
 function close3D() {
   const v = v3d; if (!v) return;
-  closeRender();
-  v3d = null; p3 = null; p3sig = '';
+  closeRender(); cancel3DMove();
+  v3d = null; p3 = null; p3sig = ''; move3D = false; h3 = null;
   try { if (v.ctrl) { v3dLast = {key: v3dKey(), view: v.ctrl.getView()}; v.ctrl.destroy(); } } catch (e) { console.warn('3D view:', e); }
   $('#v3d').hidden = true; $('#v3d').classList.remove('walking'); $('#v3dBar').textContent = ''; status3D('');
   set3DSwitch(false); updateHint(); requestRender();
@@ -4469,7 +4678,8 @@ function build3DBar() {
     h('button', {onclick: () => with3D(c => c.topView())}, 'Top view'),
     h('button', {onclick: save3DImage}, preferShare() ? 'Save or share image' : 'Save image'),
     h('button', {class: 'rbtn', onclick: () => openRender(), title: 'Make a photo-like picture of this view, with sunlight, shadows and light bouncing around the rooms'}, 'Render'),
-    h('button', {'data-paint': '', 'aria-pressed': String(tool === 'paint'), onclick: () => setTool(tool === 'paint' ? 'select' : 'paint'), title: 'Paint walls here in 3D: click a wall to apply the paint, panel or wallpaper chosen in the panel (P)'}, 'Paint'),
+    h('button', {'data-move': '', 'aria-pressed': String(move3D), onclick: () => setMove3D(!move3D), title: 'Move furniture here in 3D: drag an object to move it, or click it to select it (M)'}, 'Move'),
+    h('button', {'data-paint': '', 'aria-pressed': String(tool === 'paint'), onclick: () => setTool(tool === 'paint' ? 'select' : 'paint'), title: 'Paint walls here in 3D: click a wall or a door to apply the paint, panel or wallpaper chosen in the panel (P)'}, 'Paint'),
     h('span', {id: 'v3dPaint', class: 'v3dpaint', hidden: ''}));
   p3sig = '';
 }
@@ -4612,7 +4822,7 @@ window.__fp = {get doc() { return doc; }, get ren() { return ren; }, tableRect, 
   open3D, close3D, model3D, setPersonStyle, personSize, get prefs() { return prefs; }, lengthLabelAt: (x, y) => { const w = wallLabelAt(P(x, y)); return w ? w.id : null; }, get ghost() { return cur.ghost; }, setSel: ids => { setSel(ids); requestRender(); }, get v3d() { return v3d && v3d.ctrl; }, get v3dOpen() { return !!v3d; }, get histLength() { return hist.u.length; },
   normalizeDoc, objH, objE, surfaceUnder, wallFinish, get customDefs() { return customDefs; },
   get finLib() { return finLib; }, BUILTIN, PANELS, cleanFinish, coverFaces: (w, d) => coverFaces(w, jointMap(d || doc), d || doc), finishDialog, sideNames, finSwatch, mergeFinishes, finishById, coversSVG,
-  brush, setBrush, paintTargetAt, applyBrushTo, setSide, sideFinish, roomSides, get pickArmed() { return pickArmed; },
+  brush, setBrush, paintTargetAt, applyBrushTo, applyBrushToDoor, doorAt, doorQuads3D, colWidth, faceSpan, setSide, sideFinish, roomSides, get pickArmed() { return pickArmed; },
   paint: (wid, side, b, rng) => change(() => { const w = byId(wid); if (w) for (const s of side === 'B' ? SIDES : [side]) applyBrushTo(w, s, b, rng || null); syncDocFinishes(); }),
   finPlanColor, faceSegs: (w, s) => faceSegs(w, s).map(g => ({a: g.a, b: g.b, aW: g.aW, bW: g.bW, room: g.room ? g.room.name : null})), sidePieces: (w, s) => sidePieces(w, s), faceJoins, editSide, splitWall, toW: (x, y) => toW(P(x, y)), toS: (x, y) => { const q = P(x * view.s + view.tx, y * view.s + view.ty); return {x: q.x, y: q.y}; }};
 })();
