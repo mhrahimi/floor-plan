@@ -565,6 +565,8 @@ const LIB = {
   shopcab: {n: 'Shop cabinet', cat: 6, wall: 1, s: [[91, 46], [36, 18]]},
   drillpress: {n: 'Drill press', cat: 6, wall: 1, s: [[42, 60], [17, 24]]},
   vise: {n: 'Vise', full: 'Bench vise', cat: 6, s: [[20, 34], [8, 13.5]]},
+  floorlamp: {n: 'Floor lamp', full: 'Arc floor lamp, Plalum', cat: 6, s: [[26, 42], [10.25, 16.5]]},
+  nespresso: {n: 'Nespresso Vertuo Pop+', full: 'Coffee machine, Nespresso Vertuo Pop+', cat: 6, wall: 1, s: [[21.9, 36.5], [8.6, 14.4]]},
   custom: {n: 'Custom object', cat: 6, user: 1, s: [[60, 60], [24, 24]]},
   standing: {n: 'Standing', cat: 4, person: 1},
   walking: {n: 'Walking', cat: 4, person: 1},
@@ -635,7 +637,7 @@ function fitPerson(it) { [it.w, it.h] = personSize(it.type, it.style, it.height)
 const OBJ_H = {counter: [90, 36], ksink: [90, 36], stove: [90, 36], fridge: [180, 70], washer: [85, 34], vanity: [86, 34], bathtub: [56, 22],
   bed: [100, 40], sofa: [82, 32], armchair: [82, 32], beanbag: null, table: [76, 30], rtable: [76, 30], desk: [76, 30], wardrobe: [200, 79], bookshelf: [200, 79], plant: [120, 48],
   box: [45, 18], tv: null, whiteboard: null, workbench: [91, 36], filecab: [132, 52], printer: null, h2c: [62.6, 24.6], m5: [47, 18.5], shelves: [80, 32], pegboard: null, custom: null,
-  oval: [74, 29], ldesk: [76, 30], console: [80, 31], decor: null, minifridge: [85, 33.5], cooler: [140, 55], toolchest: [137, 54], shopcab: [183, 72], drillpress: null, vise: [20, 8]};
+  oval: [74, 29], ldesk: [76, 30], console: [80, 31], decor: null, minifridge: [85, 33.5], cooler: [140, 55], toolchest: [137, 54], shopcab: [183, 72], drillpress: null, vise: [20, 8], floorlamp: [151, 59.5], nespresso: [26.5, 10.4]};
 const OBJ_E = {tv: null, whiteboard: [90, 36], shelves: [100, 40], pegboard: [100, 40], custom: [0, 0]};
 const OBJ_LIMITS = {height: {min: 1, max: 1000}, elev: {min: 0, max: 2000}};
 const H_NOTE = {counter: 'To the worktop', ksink: 'To the worktop', stove: 'To the hob', vanity: 'To the top of the basin', bathtub: 'To the rim of the bath',
@@ -645,7 +647,8 @@ const H_NOTE = {counter: 'To the worktop', ksink: 'To the worktop', stove: 'To t
   printer: 'Sits on a desk, table or counter if there’s one under it', oval: 'To the tabletop', ldesk: 'To the desktop. The chair stays the same.', console: 'To the top',
   decor: 'To the top of the tallest piece. Sits on a table, desk, cabinet or counter if there’s one under it', minifridge: 'To the top of the fridge', cooler: 'To the top of the bottle',
   toolchest: 'To the top of the lid. Taller chests get more drawers', shopcab: 'To the top of the cabinet', drillpress: 'A floor-standing one; on a bench, desk or table it’s a benchtop one',
-  vise: 'Sits on the bench, desk or table under it'};
+  vise: 'Sits on the bench, desk or table under it', floorlamp: 'To the top of the arc. It lights up evening and night renders',
+  nespresso: 'Sits on a counter, table or desk if there’s one under it'};
 const E_NOTE = {tv: 'To the bottom of the screen', whiteboard: 'To the bottom of the board', pegboard: 'To the bottom of the board', shelves: 'To the lowest shelf', custom: 'To the bottom of the object'};
 const pickU = (v, units = doc.units) => isImp(units) ? v[1] * IN : v[0];
 const hasHeight = it => it.type in OBJ_H && !(it.type === 'tv' && it.mount !== 'stand');
@@ -1217,6 +1220,15 @@ const SYM = {
   vise(w, h) {   // from above: the swivel base, the body, the two jaws, the screw and its T-handle at the front
     return C(0, -h * .14, Math.min(w * .48, h * .32), 'symB') + R(-w * .3, -h / 2 + 1, w * .6, h * .6, 'sym', 2) + R(-w / 2 + 1, -h * .08, w - 2, h * .1, 'symF', .6)
       + R(-w / 2 + 1, h * .08, w - 2, h * .1, 'symF', .6) + Pt(M(0, h * .18) + `V${f(h * .4)}` + M(-w * .45, h * .4) + `H${f(w * .45)}`, 'symA');
+  },
+  floorlamp(w, h) {   // from above: the round base at the back, the pole, the neck arching forward to the shade
+    const rb = clamp(Math.min(w, h) * .48, 6, 30), by = -h / 2 + rb + .3, sy = Math.max(by + 4, h / 2 - 12);
+    return C(0, by, rb, 'symB') + C(0, by, 1.3, 'symF') + Pt(M(0, by) + Lt(0, sy), 'symA') + C(0, sy + 4.5, 6.2, 'symF') + C(0, sy + 4.5, 3.4, 'symH');
+  },
+  nespresso(w, h) {   // from above: the tank at the back, the body, the round head with its gold lid, the drip tray peeking out in front
+    const r = w / 2, by = -h / 2, hc = h / 2 - r;
+    return R(-r + 1.2, by, w - 2.4, 10, 'symB', 2.6) + Pt(M(-r, by + 8.5) + `V${f(hc)}A${f(r)} ${f(r)} 0 0 0 ${f(r)} ${f(hc)}V${f(by + 8.5)}Z`, 'sym')
+      + C(0, hc - .6, r - .9, 'symH') + C(0, hc - .6, r - 3.6, 'sym') + C(0, hc + r * .62, 1.8, 'symF');
   },
   custom(w, h, it) {   // your own object: its shape in its colour; dashed when it's off the floor
     const col = it && hexOk(it.color) ? it.color : OBJ_COLORS[0][0], up = it && objE(it) > 0, cls = up ? 'symE' : 'symU', st = `fill:${col}`;
@@ -2640,7 +2652,18 @@ function setWallLength(w, L) {
   const moved = new Set(), refs = slide ? all.filter(r => segProj(P(r.o[r.kx], r.o[r.ky]), wA(slide), wB(slide)).d < EPS) : atEnd;
   for (const r of refs) { if (moved.has(r.key)) continue; moved.add(r.key); r.o[r.kx] += delta.x; r.o[r.ky] += delta.y; }
   for (const o of doc.openings) if (moved.has(o.wallId + 'a') && !moved.has(o.wallId + 'b')) { const ow = byId(o.wallId); if (ow) o.offset -= dot(delta, wU(ow)); }   // openings stay put
+  for (const w2 of doc.walls) if (moved.has(w2.id + 'a') && !moved.has(w2.id + 'b')) shiftSides(w2, dot(delta, wU(w2)));   // and so does paint on part of a side
   clampOpenings();
+}
+/* a wall's start moved ds cm along it: stretches of paint or panel measured from it shift back, so they stay where they were */
+function shiftSides(w, ds) {
+  if (Math.abs(ds) < .01) return;
+  for (const s of SIDES) {
+    const v = sideOf(w, s); if (!v || !Array.isArray(v.spans)) continue;
+    for (const sp of v.spans) { if (typeof sp.from === 'number') sp.from -= ds; if (typeof sp.to === 'number') sp.to -= ds; }
+    const Lw = wLen(w), ps = sidePieces(w, s).map(p => p.a < .5 ? Object.assign({}, p, {a: 0}) : p);   // tidy: drop what's now off the wall
+    setSide(w, s, piecesToSide(Lw, ps));
+  }
 }
 function editWallLength(w) {
   if (!byId(w.id)) return;
@@ -2883,9 +2906,13 @@ function frontThumb(key) {
     + R(14, -40, 6, 14, 'symH', 1) + Pt('M17 -26V-20M17 -20L15 -16M17 -20L19 -16M17 -16V-6', 'symL') + R(-20, 2, 52, 5, 'symB', 2) + Pt('M30 -54L46 -66M30 -54L50 -50M30 -54L36 -36', 'symL') + C(30, -54, 3, 'symF');
   else if (key === 'vise') b = R(-46, 34, 76, 10, 'symB', 2) + R(-40, -4, 34, 38, 'sym', 4) + R(-58, -12, 24, 9, 'symB', 2) + R(-8, -24, 6, 20, 'symF', 1) + R(0, -24, 6, 20, 'symF', 1)
     + R(4, -4, 22, 32, 'sym', 4) + Pt('M26 12H48', 'symA') + Pt('M48 -10V34', 'symA') + C(48, -12, 3, 'symF') + C(48, 36, 3, 'symF');
+  else if (key === 'floorlamp') b = R(-30, 49, 40, 6, 'symB', 3) + Pt('M-10 49V-28C-10 -70 26 -72 28 -52', 'symA') + C(-10, -28, 2.2, 'symF')
+    + Pt('M25.3 -50.7L30.7 -53.3L45.9 -36.4L29.9 -28.4Z', 'symF') + Pt('M30.6 -29.9L44.6 -36.9', 'symT');
+  else if (key === 'nespresso') b = R(-44, -52, 88, 104, 'symB', 12) + R(-40, -56, 80, 8, 'symH', 4) + R(-32, -6, 64, 50, 'sym', 6) + R(-6, -6, 12, 6, 'symF', 1.5)
+    + R(-13, 16, 26, 26, 'symB', 3) + Pt('M13 22C21 22 21 36 13 36', 'symL') + R(-30, 42, 60, 6, 'symF', 3) + C(0, -60, 3, 'symH');
   return `<svg viewBox="-62 -70 124 128" preserveAspectRatio="xMidYMid meet"><g class="it">${b}</g></svg>`;
 }
-const FRONT_THUMBS = new Set(['h2c', 'm5', 'shelves', 'console', 'decor', 'minifridge', 'cooler', 'toolchest', 'shopcab', 'drillpress', 'vise']);
+const FRONT_THUMBS = new Set(['h2c', 'm5', 'shelves', 'console', 'decor', 'minifridge', 'cooler', 'toolchest', 'shopcab', 'drillpress', 'vise', 'floorlamp', 'nespresso']);
 function libThumb(key) {
   const Lb = LIB[key];
   if (FRONT_THUMBS.has(key)) return frontThumb(key);
@@ -4411,7 +4438,7 @@ function showHelp() {
     h('p', {}, 'Ceiling, door, window and window sill heights for the whole drawing are under Heights in the panel when nothing is selected. Select a room to give it its own ceiling height, or a door or window to set its own height (and, for windows, how high the sill is above the floor). Select several rooms, doors or windows to set them all at once. In 3D, each stretch of wall rises to the ceiling of the room next to it.'),
     h('p', {}, 'Objects have a typical height too: select one to change it (a standing desk, a taller bookshelf, a lower sofa), or click Use the typical height to go back. Things that hang on a wall, like shelves, a TV or a pegboard, also have a height off the floor. 3D printers stand on the desk, table or counter under them.'),
     h('h3', {}, 'Custom objects'),
-    h('p', {}, 'Custom objects in the library has two 3D printers (Bambu Lab H2C and Anker M5), wall shelves, a pegboard for the wall or on a stand, an oval conference table, an L-shaped desk, a console table, decor (vases, books or a bowl), a mini fridge, a water cooler, a tool chest, a shop cabinet, a drill press and a bench vise. The printers, the decor, the drill press and the vise sit on the desk, table, bench or cabinet under them, if there is one; a drill press on a bench is a benchtop one. New object makes your own: give it a name, a shape, a colour, its size and height, and how far off the floor it sits. It stays in the library for all your drawings in this browser; drawings you save or export carry their own copy. While placing one, Edit… changes it or removes it from the library.'),
+    h('p', {}, 'Custom objects in the library has two 3D printers (Bambu Lab H2C and Anker M5), wall shelves, a pegboard for the wall or on a stand, an oval conference table, an L-shaped desk, a console table, decor (vases, books or a bowl), a mini fridge, a water cooler, a tool chest, a shop cabinet, a drill press, a bench vise, an arc floor lamp (Plalum) and a Nespresso Vertuo Pop+ coffee machine. The printers, the decor, the drill press, the vise and the Nespresso sit on the desk, table, counter, bench or cabinet under them, if there is one; a drill press on a bench is a benchtop one. The floor lamp lights up evening and night renders, from its shade. New object makes your own: give it a name, a shape, a colour, its size and height, and how far off the floor it sits. It stays in the library for all your drawings in this browser; drawings you save or export carry their own copy. While placing one, Edit… changes it or removes it from the library.'),
     h('p', {}, 'Desks and tables (the dining table, round table, desk, conference table and L-shaped desk) come with chairs or without. Choose With chairs or No chairs in the bar while placing one, or under Chairs in the panel for one you have placed. Width and depth are the whole footprint, and the panel also gives the other size: the table itself, or what it takes up with its chairs. Switching keeps the top where it is and the same size. An L-shaped desk’s chair sits in the corner of the L, so its size is the same either way; Mirror puts the return on the other side.'),
     h('h3', {}, 'Paint, panels and wallpaper'),
     h('p', {}, 'Choose Paint (P) in the toolbar. The panel on the right holds everything you can put on a wall: paint colours and patterns, the panels and wallpaper, and Remove. Pick one, then click a side of a wall: the side under the pointer lights up in that colour, labelled with the room it faces. A wall that runs past more than one room is done a room at a time: the part in the room you point at, up to the wall between the rooms (if that wall is moved later, the paint follows it). Drag along walls to do several in one go, click inside a room to do every wall facing into it, and hold Shift for both sides of a wall. Remove takes off a panel, or the paint if there is no panel. Alt-click (Option-click on a Mac), or Pick up in the bar, copies a wall’s finish onto the brush. Each stroke is one undo.'),
@@ -4497,7 +4524,7 @@ function wire() {
    The viewer lives in view3d.js and is loaded only when 3D is opened, so the editor never
    depends on it. It gets a plain copy of the drawing and can't change it. If it fails in any
    way, it is closed and the plan carries on. */
-const V3D_API = 15, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
+const V3D_API = 16, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
 let v3d = null, v3dLoading = null, v3dLast = null;   // v3dLast: how the 3D view was left, to pick up there next time
 const v3dKey = () => current.id || 'unsaved:' + doc.name;
 function v3dOptions() { return Object.assign({furniture: true, people: true, labels: true}, prefs.v3d || {}); }
@@ -4544,7 +4571,7 @@ const heightOver = (prof, s0, s1) => prof.reduce((m, g) => g.s1 > s0 && g.s0 < s
 /* what a small object stands on in 3D: the top of a desk, table, counter, workbench, file cabinet or box under its centre */
 /* what printers stand on: the top of a desk, table, counter, bench, cabinet, box, or one of your own objects on the floor */
 const SURFACES = {desk: 1, table: 1, rtable: 1, counter: 1, ksink: 1, workbench: 1, filecab: 1, box: 1, custom: 1, oval: 1, ldesk: 1, console: 1, minifridge: 1, toolchest: 1, shopcab: 1};
-const ON_SURFACE = new Set(['printer', 'h2c', 'm5', 'vise', 'drillpress', 'decor']);
+const ON_SURFACE = new Set(['printer', 'h2c', 'm5', 'vise', 'drillpress', 'decor', 'nespresso']);
 function surfaceUnder(it) {
   let top = 0;
   for (const o of doc.items) {
@@ -4822,7 +4849,7 @@ window.__fp = {get doc() { return doc; }, get ren() { return ren; }, tableRect, 
   open3D, close3D, model3D, setPersonStyle, personSize, get prefs() { return prefs; }, lengthLabelAt: (x, y) => { const w = wallLabelAt(P(x, y)); return w ? w.id : null; }, get ghost() { return cur.ghost; }, setSel: ids => { setSel(ids); requestRender(); }, get v3d() { return v3d && v3d.ctrl; }, get v3dOpen() { return !!v3d; }, get histLength() { return hist.u.length; },
   normalizeDoc, objH, objE, surfaceUnder, wallFinish, get customDefs() { return customDefs; },
   get finLib() { return finLib; }, BUILTIN, PANELS, cleanFinish, coverFaces: (w, d) => coverFaces(w, jointMap(d || doc), d || doc), finishDialog, sideNames, finSwatch, mergeFinishes, finishById, coversSVG,
-  brush, setBrush, paintTargetAt, applyBrushTo, applyBrushToDoor, doorAt, doorQuads3D, colWidth, faceSpan, setSide, sideFinish, roomSides, get pickArmed() { return pickArmed; },
+  brush, setBrush, paintTargetAt, defSize, applyBrushTo, applyBrushToDoor, doorAt, doorQuads3D, colWidth, faceSpan, setSide, sideFinish, roomSides, get pickArmed() { return pickArmed; },
   paint: (wid, side, b, rng) => change(() => { const w = byId(wid); if (w) for (const s of side === 'B' ? SIDES : [side]) applyBrushTo(w, s, b, rng || null); syncDocFinishes(); }),
   finPlanColor, faceSegs: (w, s) => faceSegs(w, s).map(g => ({a: g.a, b: g.b, aW: g.aW, bW: g.bW, room: g.room ? g.room.name : null})), sidePieces: (w, s) => sidePieces(w, s), faceJoins, editSide, splitWall, toW: (x, y) => toW(P(x, y)), toS: (x, y) => { const q = P(x * view.s + view.tx, y * view.s + view.ty); return {x: q.x, y: q.y}; }};
 })();

@@ -16,7 +16,7 @@
  */
 (function () {
   'use strict';
-  const API = 15;
+  const API = 16;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -42,6 +42,7 @@
     chestRed: hex('b3352c'), cabGrey: hex('8f969c'), cabDoor: hex('9aa1a7'), machine: hex('6b787e'), machineLight: hex('7c898f'), machineDark: hex('454e53'),
     castIron: hex('3e5f78'), mini: hex('35393e'), bottle: hex('9fcbe8'), hot: hex('c9473d'), cold: hex('3f78b5'), ceramic: hex('eeeae2'), vase2: hex('b79a7e'),
     twig: hex('5a4a3a'), decorBall: hex('d8cdb8'),
+    lampBlack: hex('26282b'), shadeIn: hex('f1ede4'), bulb: hex('fff4dc'), nesBlack: hex('222427'), nesTank: hex('3a4045'), nesGold: hex('b99a5f'),
     peg: hex('ecebe6'), hole: hex('5c6168'), pot: hex('b8714f'), leaf: hex('6f8f5e'), toolRed: hex('c94b3c'), toolYellow: hex('e0b040'),
     planter: hex('e6e2d9'), soil: hex('4a3b2f'), stem: hex('6f6a44'), leaves: [hex('5e8250'), hex('4a6e40'), hex('76985f'), hex('557a49')],
   };
@@ -506,6 +507,15 @@
   const hgt = (it, d) => +it.zH > 0 ? +it.zH : d;   // the height set in the editor, else a typical one
   const elv = (it, d) => Number.isFinite(+it.zE) && it.zE !== null && it.zE !== undefined ? +it.zE : d;
   const zs = (P, k, z0) => Math.abs(k - 1) < 1e-6 ? P : P.zmap(z => (z0 || 0) + (z - (z0 || 0)) * k);   // stretch heights by k (from z0)
+  /* the arc floor lamp's shape, for its model and for its light in renders: the base at the back of its footprint, the pole up to zc,
+   * then a neck arching forward to the shade, which points down and a little forward (ax) */
+  function lampShape(w, h, H) {
+    const rb = clamp(Math.min(w, h) * .48, 6, 30), by = -h / 2 + rb + .3, sy = Math.max(by + 4, h / 2 - 12), R = sy - by, zc = Math.max(10, H - 32);
+    const bez = t => { const a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, d = t ** 3; return [0, (a + b) * by + c * (by + R * .9) + d * sy, a * zc + (b + c) * (H + 4) + d * (H - 9)]; };
+    const neck = []; for (let i = 0; i <= 16; i++) neck.push(bez(i / 16));
+    const end = neck[16], d = sub3(neck[16], neck[15]), ax = unit3([0, d[1] / Math.hypot(d[1], d[2]) + .55, d[2] / Math.hypot(d[1], d[2])]) || [0, 0, -1];
+    return {rb, by, zc, neck, end, ax, light: [end[0] + ax[0] * 7, end[1] + ax[1] * 7, end[2] + ax[2] * 7]};
+  }
   function pull(P, a, b, r) {   // a bar handle from a to b on a front face (y), standing proud of it
     const off = 2.4, rr = r || .6, A = [a[0], a[1] + off, a[2]], B = [b[0], b[1] + off, b[2]];
     P.tube(A, B, rr, C.handle, {seg: 8});
@@ -1291,6 +1301,34 @@
       P.tube([-w * .45, h * .41, 8.5], [w * .45, h * .41, 8.5], .55, C.steel, {seg: 8});
       for (const s of [-1, 1]) P.blob([s * w * .45, h * .41, 8.5], [1, 1, 1], C.steel, {nu: 8, nv: 4});
     },
+    floorlamp(P, w, h, it) {   // an arc floor lamp (Plalum, 151 cm): matte black, a weighted round base, a pole, a neck arching forward, a bell shade aimed down
+      const s = lampShape(w, h, Math.max(40, hgt(it, 151))), bl = C.lampBlack;
+      P.lathe([[s.rb, 0], [s.rb, 1.4], [s.rb - .5, 2.2], [3, 2.6], [2, 3.4], [1.3, 3.9]], bl, {seg: 32, cy: s.by});
+      P.tube([0, s.by, 3.5], [0, s.by, s.zc], .85, bl, {seg: 12});
+      P.tube([0, s.by, s.zc - 1.2], [0, s.by, s.zc + .6], 1.15, bl, {seg: 12});   // where the pole and the neck screw together
+      P.path(s.neck, .75, bl, {seg: 10});
+      const [u, v] = axisFrame(s.ax), n = P.seg(24), e = s.end, ring = (d, r) => circle3([e[0] + s.ax[0] * d, e[1] + s.ax[1] * d, e[2] + s.ax[2] * d], u, v, r, r, n);
+      P.blob(e, [1.3, 1.3, 1.3], bl, {nu: 10, nv: 6});   // the joint the shade turns on
+      P.loft([ring(-.6, 2.3), ring(1.5, 2.9), ring(5, 4.2), ring(10, 5.7), ring(13, 6.3)], bl, {top: false, bottom: true, foot: false});
+      P.loft([ring(1.6, 2.55), ring(5, 3.95), ring(10, 5.45), ring(12.9, 6.05)], C.shadeIn, {inside: true, top: false, bottom: false, foot: false});
+      P.loft([ring(3, 3.2), ring(4.4, 3.55)], C.bulb, {top: true, bottom: false, foot: false});   // the bulb's face
+    },
+    nespresso(P0, w, h, it) {   // Nespresso Vertuo Pop+ Deluxe, 22 x 37 x 27 cm, matte black and gold: the water tank at the back, a round head with a gold lid over the cup, a round drip tray
+      const b = +it.base || 0, P = zs(P0.zmap(z => z + b), hgt(it, 26.5) / 26.5), r = w / 2, fy = h / 2, by = -h / 2, hc = fy - r, k = C.nesBlack;
+      P.slab(rrect(-r + 1.2, by, r - 1.2, by + 10, 2.6, P.cs), 0, 20.5, C.nesTank, 1.2, {rb: .6});   // the tank, smoked
+      P.slab(rrect(-r + 1.5, by + .3, r - 1.5, by + 9.7, 2.3, P.cs), 20.5, 21.6, k, .5);
+      P.slab(rrect(-r, by + 8.5, r, Math.max(by + 12, hc - r * .35), 2.4, P.cs), 0, 24.5, k, 1.2, {rb: .8});   // the body behind the cup
+      const head = [], nn = P.seg(20);
+      for (let i = 0; i <= nn; i++) { const a = i / nn * Math.PI; head.push({x: r * Math.cos(a), y: hc + r * Math.sin(a)}); }
+      head.push({x: -r, y: by + 8.5}, {x: r, y: by + 8.5});
+      P.slab(head, 13.5, 25.4, k, 1.6, {rb: 1.4});   // the head over the cup, round at the front
+      P.lathe([[r - .9, 24.9], [r - .9, 25.9], [r - 1.8, 26.4], [r - 3.4, 26.5], [r - 3.6, 26.5]], C.nesGold, {seg: 32, cy: hc - .6});   // the gold lid
+      P.lathe([[r - 3.6, 26.35], [r - 3.6, 26.45], [.4, 26.45]], k, {seg: 28, cy: hc - .6});
+      P.lathe([[1.8, 26.4], [1.8, 26.9], [1.4, 27.1], [.2, 27.1]], C.nesGold, {seg: 14, cy: hc + r * .62});   // the button
+      P.tube([0, hc, 13.6], [0, hc, 12.3], 1.7, k, {seg: 16});   // the spout
+      P.lathe([[r - 2.2, 0], [r - 2.2, 1.7], [r - 2.8, 2.1], [.5, 2.1]], k, {seg: 28, cy: hc + .4});   // the drip tray
+      P.lathe([[r - 3.3, 2.05], [r - 3.3, 2.35], [.3, 2.35]], C.pTrim, {seg: 28, cy: hc + .4});   // the cup rest
+    },
     custom(P, w, h, it) {   // your own object: a box, a rounded box or a cylinder, in its colour, at its height off the floor
       const e = elv(it, 0), H = Math.max(1, hgt(it, 60)), col = /^#?[0-9a-f]{6}$/i.test(String(it.color || '')) ? hex(it.color) : C.wood;
       const sh = it.shape === 'cyl' ? ellipse(0, 0, w / 2, h / 2, P.seg(36)) : it.shape === 'round' ? rrect(-w / 2, -h / 2, w / 2, h / 2, Math.min(w, h) * .18, P.cs + 1) : rect(-w / 2, -h / 2, w / 2, h / 2);
@@ -1909,11 +1947,12 @@
     MAT_GLSL +
     'vec3 finish(vec3 c,vec3 n){if(vPat>19.5)return mat(c,n);if(vPat<0.5||abs(n.y)>0.5)return c;vec2 t=normalize(vec2(-n.z,n.x));float u=dot(vW.xz,t),v=vW.y;' +
     'float fu=fwidth(u),fv=fwidth(v),far=smoothstep(1.5,5.0,max(fu,fv));' +
-    'if(vPat<1.5){float r=floor(v/7.5),x=u+mod(r,2.0)*11.5;float m=max(lns(v,7.5,1.0,fv),lns(x,23.0,1.0,fu));float k=(hsh(vec2(r,floor(x/23.0)))-0.5)*0.16*(1.0-far);return mix(c*(1.0+k),mix(c,vec3(0.86,0.85,0.82),0.6),m);}' +
+    'float lum=dot(c,vec3(0.3,0.59,0.11));' +   // light colours get darker joints
+    'if(vPat<1.5){float r=floor(v/7.5),x=u+mod(r,2.0)*11.5;float m=max(lns(v,7.5,1.0,fv),lns(x,23.0,1.0,fu));float k=(hsh(vec2(r,floor(x/23.0)))-0.5)*0.16*(1.0-far);return mix(c*(1.0+k),lum>0.68?c*0.8:mix(c,vec3(0.86,0.85,0.82),0.6),m);}' +
     'if(vPat<2.5){float r=floor(v/20.0),x=u+mod(r,2.0)*20.0;float m=max(lns(v,20.0,1.0,fv),lns(x,40.0,1.0,fu));float k=(hsh(vec2(r,floor(x/40.0)))-0.5)*0.08*(1.0-far);return mix(c*(1.0+k),c*0.8,m);}' +
     'if(vPat<3.5){float b=floor(u/14.0);float k=(hsh(vec2(b,3.0))-0.5)*0.16*(1.0-far);return mix(c*(1.0+k),c*0.62,lns(u,14.0,0.5,fu));}' +
     'if(vPat<4.5){float b=floor(v/15.0);float k=(hsh(vec2(b,7.0))-0.5)*0.08*(1.0-far);return mix(c*(1.0+k),c*0.62,lns(v,15.0,0.7,fv));}' +
-    'if(vPat<5.5){float m=max(lns(u,15.0,0.5,fu),lns(v,15.0,0.5,fv));return mix(c,mix(c,vec3(0.95),0.7),m);}' +
+    'if(vPat<5.5){float m=max(lns(u,15.0,0.5,fu),lns(v,15.0,0.5,fv));return mix(c,lum>0.68?c*0.8:mix(c,vec3(0.95),0.7),m);}' +
     'float s=smoothstep(-fu,fu,abs(fract(u/20.0)-0.5)*20.0-5.0);return mix(c,c*0.9,mix(s,0.5,far));}';
   const PACK_GLSL = 'vec4 pk(float v){v=clamp(v,0.0,0.999999);vec4 e=fract(v*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);return e;}';   // a distance in four bytes
   const makeFS = pat => (pat ? '#extension GL_OES_standard_derivatives : enable\n' : '') +
@@ -3088,6 +3127,11 @@
         for (let y = y0 + sp / 2; y < y1; y += sp) for (let x = x0 + sp / 2; x < x1; x += sp) if (ins(x, y)) here.push([x, y]);
         if (!here.length) { const l = r.label && isFinite(r.label.x) ? [r.label.x, r.label.y] : [(x0 + x1) / 2, (y0 + y1) / 2]; if (ins(l[0], l[1])) here.push(l); }
         for (const [x, y] of here) lamps.push(x, hh, y, look.lampC[0] * look.lamps * LAMP_I, look.lampC[1] * look.lamps * LAMP_I, look.lampC[2] * look.lamps * LAMP_I, 9, LAMP_DROP);
+      }
+      if (look.lamps > 0) for (const it of model.items || []) {   // floor lamps, from just inside their shades (so the light goes out of the mouth)
+        if (it.type !== 'floorlamp' || !(it.w > 0 && it.h > 0) || !isFinite(it.x) || !isFinite(it.y)) continue;
+        const s = lampShape(+it.w, +it.h, Math.max(40, hgt(it, 151))), L = s.light, rr = (+it.rot || 0) * Math.PI / 180, fl = it.flip ? -1 : 1, cs = Math.cos(rr), sn = Math.sin(rr), I = LAMP_I * 1.3 * look.lamps;   // its light goes out through the mouth only, so it's brighter there
+        lamps.push(it.x + L[0] * fl * cs - L[1] * sn, L[2], it.y + L[0] * fl * sn + L[1] * cs, look.lampC[0] * I, look.lampC[1] * I, look.lampC[2] * I, 1.6, -1e4);
       }
       job.lamps = lamps.length / 8;
       // the sun and sky
