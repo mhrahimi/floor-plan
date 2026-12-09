@@ -5,7 +5,7 @@
  * When you change icons or the manifest, bump VERSION so the cache refreshes.
  * (index.html and view3d.js are always fetched fresh when online, so they don't need it.)
  */
-const VERSION = 'v19';
+const VERSION = 'v27';
 const CACHE = 'floorplanner-' + VERSION;
 const NETWORK_TIMEOUT_MS = 3500;   // after this, an open-but-slow network falls back to the cached app
 const ASSETS = [
@@ -62,7 +62,8 @@ self.addEventListener('fetch', event => {
       const cached = cacheable ? await caches.match(key, {cacheName: CACHE, ignoreSearch: isScript}) : null;
       if (!cached) return network.catch(() => Response.error());
       const slow = new Promise(resolve => setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS));
-      const res = await Promise.race([network.catch(() => null), slow]);
+      const usable = network.then(r => r.ok || r.type === 'opaqueredirect' ? r : null, () => null);   // a server error (an outage, a missing file) gets the cached copy
+      const res = await Promise.race([usable, slow]);
       return res || cached;
     })());
     return;

@@ -90,6 +90,9 @@ button{cursor:pointer;touch-action:manipulation}
 .lib{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
 .libb{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px 6px;border-radius:8px;border:1px solid transparent;background:transparent;font-size:11px;color:var(--ink-2);line-height:1.15;text-align:center;min-width:0}
 .libb svg{width:54px;height:40px;display:block}
+.libb img.gthumb{width:54px;height:40px;display:block;object-fit:contain}
+.gprev{margin:4px 0 10px;padding:8px;border:1px solid var(--rule);border-radius:9px;background:repeating-conic-gradient(#eef0f2 0% 25%,#fff 0% 50%) 0 0/14px 14px;display:flex;justify-content:center}
+.gprev img{max-width:100%;max-height:130px;display:block}
 .libb:hover{background:#fff;border-color:var(--rule)}
 .libb[aria-pressed=true]{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-ink)}
 kbd{font:11px/1.5 var(--font);color:var(--ink-2);background:#fff;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:0 5px}
@@ -145,6 +148,11 @@ input.bad{border-color:var(--danger)!important;background:#fff5f5!important}
 .pat{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:10.5px;color:var(--ink-2);line-height:1.1;min-width:0}
 .pat svg{width:30px;height:30px;border-radius:5px;border:1px solid rgba(0,0,0,.14);display:block}
 .pat:hover{background:#fff;border-color:var(--rule)}.pat[aria-checked=true]{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+.rmset{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.rmb{min-height:32px;padding:4px 8px;border:1px solid var(--rule);border-radius:8px;background:transparent;font:inherit;font-size:12px;color:var(--ink-2);text-align:center;line-height:1.15}
+.rmb:hover{background:#fff}.rmb[aria-checked=true]{border-color:#c0392b;background:#fbeeec;color:#8f2a1f}
+@media (pointer:coarse){.rmb{min-height:40px}}
+.pctin{display:inline-flex;align-items:center;gap:4px}.pctin input{width:64px}
 .objdlg .prow{grid-template-columns:110px minmax(0,1fr)}
 .objdlg .prow input[type=text]{height:32px;border:1px solid var(--rule);border-radius:7px;background:#fff;padding:0 8px;width:100%}
 .libb.newobj span{color:var(--accent-ink)}
@@ -528,6 +536,7 @@ const LIB = {
   column: {n: 'Column', cat: 1, s: [[30, 30], [12, 12]]},
   counter: {n: 'Counter', cat: 2, wall: 1, s: [[240, 60], [96, 24]]},
   ksink: {n: 'Kitchen sink', cat: 2, wall: 1, s: [[80, 60], [33, 22]]},
+  ssink: {n: 'Single sink', full: 'Kitchen sink, single bowl', cat: 2, wall: 1, s: [[60, 60], [24, 24]]},
   stove: {n: 'Stove', cat: 2, wall: 1, s: [[60, 60], [30, 26]]},
   fridge: {n: 'Fridge', cat: 2, wall: 1, s: [[70, 70], [36, 30]]},
   toilet: {n: 'Toilet', cat: 2, wall: 1, s: [[40, 70], [16, 28]]},
@@ -539,6 +548,7 @@ const LIB = {
   sofa: {n: 'Sofa', cat: 3, wall: 1, s: [[210, 90], [84, 36]]},
   armchair: {n: 'Armchair', cat: 3, s: [[85, 85], [32, 32]]},
   beanbag: {n: 'Beanbag', cat: 3, s: [[90, 100], [36, 40]]},
+  chair: {n: 'Chair', cat: 3, s: [[45, 50], [18, 20]]},
   table: {n: 'Dining table', cat: 3, chairs: 1, s: [[180, 150], [72, 60]], bare: [[180, 100], [72, 40]]},
   rtable: {n: 'Round table', cat: 3, chairs: 1, s: [[150, 150], [60, 60]], bare: [[120, 120], [48, 48]]},
   desk: {n: 'Desk', cat: 3, wall: 1, chairs: 1, s: [[120, 90], [48, 36]], bare: [[120, 60], [48, 24]]},
@@ -567,6 +577,17 @@ const LIB = {
   vise: {n: 'Vise', full: 'Bench vise', cat: 6, s: [[20, 34], [8, 13.5]]},
   floorlamp: {n: 'Floor lamp', full: 'Arc floor lamp, Plalum', cat: 6, s: [[26, 42], [10.25, 16.5]]},
   nespresso: {n: 'Nespresso Vertuo Pop+', full: 'Coffee machine, Nespresso Vertuo Pop+', cat: 6, wall: 1, s: [[21.9, 36.5], [8.6, 14.4]]},
+  ladder: {n: 'Ladder bookcase', full: 'Ladder bookcase, Zipcode Design Loucks', cat: 6, wall: 1, s: [[54.9, 35.6], [21.63, 14]]},
+  mastercraft: {n: 'Storage rack', full: 'Storage rack, Mastercraft 5-shelf', cat: 6, wall: 1, s: [[122, 61], [48, 24]]},
+  vevorbench: {n: 'Adjustable workbench', full: 'Adjustable workbench, VEVOR', cat: 6, wall: 1, s: [[154.9, 50.8], [61, 20]]},
+  napa: {n: 'Napa table', full: 'Conference table, OSP Napa', cat: 6, chairs: 1, s: [[298.9, 169.4], [117.67, 66.67]], bare: [[241.3, 111.8], [95, 44]]},   // with chairs, the top is still 95 x 44 in
+  alex: {n: 'ALEX drawer unit', full: 'Drawer unit with drop-file storage, IKEA ALEX', cat: 6, wall: 1, s: [[36, 58], [14.125, 22.875]]},
+  markfrost: {n: 'Table lamp', full: 'Table lamp, IKEA MARKFROST / MOLNART', cat: 6, s: [[15, 15], [6, 6]]},
+  vevorchest: {n: 'Rolling tool chest', full: 'Rolling tool chest, VEVOR 2-in-1', cat: 6, wall: 1, s: [[60.1, 28], [23.6, 11]]},   // with its screwdriver rack
+  partsbin: {n: '60-drawer organizer', full: 'Parts organizer, VEVOR 60-drawer', cat: 6, wall: 1, mount: {wall: [[38, 16], [15, 6.3]], stand: [[38, 16], [15, 6.3]]}},   // 'stand': on a bench
+  projscreen: {n: 'Projector screen', full: 'Projector screen, SPECSTAR 84 in motorized', cat: 6, wall: 1, s: [[213.1, 9.9], [83.9, 3.9]]},
+  grandder: {n: 'L standing desk', full: 'L-shaped standing desk, Grandder', cat: 6, wall: 1, chairs: 1, s: [[160, 140], [63, 55]], bare: [[160, 140], [63, 55]]},
+  graphic: {n: 'Wall graphic', full: 'Wall graphic (SVG)', cat: 6, wall: 1, gfx: 1, s: [[60, .5], [24, .2]]},   // one tile for each SVG you've added (see gfxLib)
   custom: {n: 'Custom object', cat: 6, user: 1, s: [[60, 60], [24, 24]]},
   standing: {n: 'Standing', cat: 4, person: 1},
   walking: {n: 'Walking', cat: 4, person: 1},
@@ -577,6 +598,7 @@ const CATS = ['Doors and windows', 'Stairs and structure', 'Kitchen and bath', '
 const isFurnCat = c => c === 2 || c === 3 || c === 5 || c === 6;   // what the Furniture switch in exports and 3D covers
 /* a TV or whiteboard hangs on the wall or stands on its own; the footprint follows */
 const MOUNTS = [['wall', 'On the wall'], ['stand', 'On a stand']];
+const mountsFor = t => t === 'partsbin' ? [['wall', 'On the wall'], ['stand', 'On a bench']] : MOUNTS;   // the parts organizer's 'stand' is the bench or desk under it
 const mountOf = t => prefs.mounts && prefs.mounts[t] === 'stand' ? 'stand' : 'wall';
 function mountSize(t, m, units = doc.units) { const v = LIB[t].mount[m === 'stand' ? 'stand' : 'wall']; return isImp(units) ? [v[1][0] * IN, v[1][1] * IN] : v[0].slice(); }
 /* desks and tables come with chairs or without: the size is the whole footprint either way, and switching keeps the top
@@ -584,13 +606,14 @@ function mountSize(t, m, units = doc.units) { const v = LIB[t].mount[m === 'stan
 const chairsOf = t => !(prefs.chairs && prefs.chairs[t] === false);   // for the next one placed
 const hasChairs = it => !!(LIB[it.type] && LIB[it.type].chairs) && it.chairs !== false;
 const OVAL_OUT = (w, h) => Math.min(30, Math.min(w, h) * .17);   // how far an oval table's chairs reach past its top
-const ldeskArms = (w, h) => ({dm: clamp(h * .375, Math.min(30, h * .5), Math.min(80, h * .8)), rw: clamp(w * .375, Math.min(30, w * .5), Math.min(80, w * .8))});   // depth of the long top, width of the return
+const ldeskArms = (w, h, t) => t === 'grandder' ? {dm: Math.min(60, h * .6), rw: Math.min(60, w * .6)}   // the Grandder: both sides 60 cm (24 in) deep
+  : {dm: clamp(h * .375, Math.min(30, h * .5), Math.min(80, h * .8)), rw: clamp(w * .375, Math.min(30, w * .5), Math.min(80, w * .8))};   // depth of the long top, width of the return
 function tableRect(t, w, h, on) {
   if (!on) return {x0: -w / 2, y0: -h / 2, x1: w / 2, y1: h / 2};
   if (t === 'table') { const ty = Math.min(42, h * .28) * .55; return {x0: -w / 2, y0: -h / 2 + ty, x1: w / 2, y1: h / 2 - ty}; }
   if (t === 'rtable') { const R0 = Math.min(w, h) / 2, rt = R0 - Math.min(40, R0 * .42) * .55; return {x0: -rt, y0: -rt, x1: rt, y1: rt}; }
   if (t === 'desk') return {x0: -w / 2, y0: -h / 2, x1: w / 2, y1: -h / 2 + h * .64};
-  if (t === 'oval') { const o = OVAL_OUT(w, h); return {x0: -w / 2 + o, y0: -h / 2 + o, x1: w / 2 - o, y1: h / 2 - o}; }
+  if (t === 'oval' || t === 'napa') { const o = OVAL_OUT(w, h); return {x0: -w / 2 + o, y0: -h / 2 + o, x1: w / 2 - o, y1: h / 2 - o}; }
   return {x0: -w / 2, y0: -h / 2, x1: w / 2, y1: h / 2};   // an L-shaped desk: its chair sits in the corner of the L
 }
 function footprintFor(t, tw, td) {   // the footprint, with chairs, of a top tw by td (the chairs' room grows with the footprint, so: a few rounds)
@@ -608,18 +631,28 @@ function setItemChairs(it, on) {   // the top stays where it is and the same siz
 const OVAL_N = 2.6;   // the oval's shape: 2 is an ellipse, higher is squarer
 function ovalPts(a, b, n) { const out = []; for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); out.push({x: a * Math.sign(c) * Math.pow(Math.abs(c), 2 / OVAL_N), y: b * Math.sign(s) * Math.pow(Math.abs(s), 2 / OVAL_N)}); } return out; }
 const ovalEdge = (a, b, x) => b * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / a), OVAL_N)), 1 / OVAL_N);
-function ovalChairs(w, h) {   // where an oval table's chairs go (facing the table = toward -y before turning): along both sides, one at each end
-  const r = tableRect('oval', w, h, true), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2, o = OVAL_OUT(w, h), cd = clamp(o + 20, 26, 52), cw = clamp(cd * .95, 26, 50), out = [];
+const trackEdge = (a, b, x) => { const r = Math.min(a, b), u = Math.abs(x) - (a - r); return u <= 0 ? b : b - r + Math.sqrt(Math.max(0, r * r - u * u)); };   // a racetrack: straight sides, round ends
+function ovalChairs(w, h, t = 'oval') {   // where an oval (or racetrack) table's chairs go (facing the table = toward -y before turning): along both sides, one at each end
+  const r = tableRect(t, w, h, true), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2, o = OVAL_OUT(w, h), cd = clamp(o + 20, 26, 52), cw = clamp(cd * .95, 26, 50), out = [], edge = t === 'napa' ? trackEdge : ovalEdge;
   if (!(a > 5 && b > 5)) return out;
   const run = 2 * a * .72, n = Math.max(1, Math.round(run / 68)), sp = n > 1 ? Math.min(72, run / (n - 1)) : 0;
-  for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * sp, y = ovalEdge(a, b, x) + o - cd / 2; out.push({x, y, deg: 0, cw, cd}, {x, y: -y, deg: 180, cw, cd}); }
+  for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * sp, y = edge(a, b, x) + o - cd / 2; out.push({x, y, deg: 0, cw, cd}, {x, y: -y, deg: 180, cw, cd}); }
   if (2 * b > cw * 1.15) out.push({x: a + o - cd / 2, y: 0, deg: 270, cw, cd}, {x: -(a + o - cd / 2), y: 0, deg: 90, cw, cd});
   return out;
 }
-function ldeskChair(w, h) { const {dm, rw} = ldeskArms(w, h), cd = clamp(Math.min(w - rw, h - dm) * .5, 26, 48), k = cd * .36; return {x: w / 2 - rw - k, y: -h / 2 + dm + k, cw: cd, cd}; }
+function ldeskChair(w, h, t) { const {dm, rw} = ldeskArms(w, h, t), cd = clamp(Math.min(w - rw, h - dm) * .5, 26, 48), k = cd * .36; return {x: w / 2 - rw - k, y: -h / 2 + dm + k, cw: cd, cd}; }
 const chairSym = (cw, cd) => R(-cw / 2, -cd / 2, cw, cd, 'sym', Math.min(8, cw * .2)) + R(-cw / 2 + 2.5, cd / 2 - 5.5, cw - 5, 4.5, 'symB', 2);   // a seat facing -y, its back at +y
 const DECOR_STYLES = [['vases', 'Vases'], ['books', 'Books'], ['bowl', 'Bowl']], DECOR_H = {vases: [45, 18], books: [20, 8], bowl: [12, 5]};
 const decorStyle = v => DECOR_H[v] ? v : 'vases';
+/* the OSP Napa comes in three laminates (it.style) and two sizes of top: 8 ft (95 x 44 in, seats 8) and 6 ft (71 x 35 in, seats 6) */
+const NAPA_FINS = [['espresso', 'Espresso'], ['mahogany', 'Mahogany'], ['walnut', 'Urban Walnut']], NAPA_SIZES = [['8 ft', [241.3, 111.8], [95, 44]], ['6 ft', [180.3, 88.9], [71, 35]]];
+const napaFin = v => NAPA_FINS.some(([k]) => k === v) ? v : 'espresso';
+const screenPos = v => v === 'up' ? 'up' : 'down';   // a projector screen, pulled down or rolled up into its case (kept in .style)
+function napaTop(it) { const r = tableRect('napa', it.w, it.h, hasChairs(it)); return [r.x1 - r.x0, r.y1 - r.y0]; }
+function setNapaSize(it, top) {   // a new top, keeping its middle where it is and the chairs as they are
+  const [nw, nh] = hasChairs(it) ? footprintFor('napa', top[0], top[1]) : top; it.w = Math.round(nw * 1000) / 1000; it.h = Math.round(nh * 1000) / 1000;
+}
+const napaSizeOf = it => { const [tw, td] = napaTop(it); const k = NAPA_SIZES.findIndex(([, m, i]) => (Math.abs(tw - m[0]) < .6 && Math.abs(td - m[1]) < .6) || (Math.abs(tw - i[0] * IN) < .6 && Math.abs(td - i[1] * IN) < .6)); return k; };
 /* people, for scale: sized by their height; the footprint (seen from above) follows from pose, style and height */
 const PEOPLE = ['standing', 'walking', 'sitting', 'wheelchair'], STYLES = [['male', 'Male'], ['female', 'Female']];
 const PERSON_BASE = {male: 175, female: 163}, PERSON_LIMITS = {min: 50, max: 250};
@@ -637,9 +670,12 @@ function fitPerson(it) { [it.w, it.h] = personSize(it.type, it.style, it.height)
 const OBJ_H = {counter: [90, 36], ksink: [90, 36], stove: [90, 36], fridge: [180, 70], washer: [85, 34], vanity: [86, 34], bathtub: [56, 22],
   bed: [100, 40], sofa: [82, 32], armchair: [82, 32], beanbag: null, table: [76, 30], rtable: [76, 30], desk: [76, 30], wardrobe: [200, 79], bookshelf: [200, 79], plant: [120, 48],
   box: [45, 18], tv: null, whiteboard: null, workbench: [91, 36], filecab: [132, 52], printer: null, h2c: [62.6, 24.6], m5: [47, 18.5], shelves: [80, 32], pegboard: null, custom: null,
-  oval: [74, 29], ldesk: [76, 30], console: [80, 31], decor: null, minifridge: [85, 33.5], cooler: [140, 55], toolchest: [137, 54], shopcab: [183, 72], drillpress: null, vise: [20, 8], floorlamp: [151, 59.5], nespresso: [26.5, 10.4]};
-const OBJ_E = {tv: null, whiteboard: [90, 36], shelves: [100, 40], pegboard: [100, 40], custom: [0, 0]};
-const OBJ_LIMITS = {height: {min: 1, max: 1000}, elev: {min: 0, max: 2000}};
+  oval: [74, 29], ldesk: [76, 30], console: [80, 31], decor: null, minifridge: [85, 33.5], cooler: [140, 55], toolchest: [137, 54], shopcab: [183, 72], drillpress: null, vise: [20, 8], floorlamp: [151, 59.5], nespresso: [26.5, 10.4], ladder: [177.8, 70], graphic: null,
+  ssink: [90, 36], chair: [89, 35], mastercraft: [183, 72], vevorbench: [91.4, 36], napa: [73.7, 29], alex: [70, 27.5], markfrost: [26, 10.25],
+  vevorchest: [104, 40.9], partsbin: [47, 18.5], projscreen: [134.1, 52.8], grandder: [74, 29]};
+const OBJ_E = {tv: null, whiteboard: [90, 36], shelves: [100, 40], pegboard: [100, 40], custom: [0, 0], graphic: null, partsbin: [120, 47], projscreen: [106, 42]};
+const OBJ_LIMITS = {height: {min: 1, max: 1000}, elev: {min: 0, max: 2000}, size: {min: 2, max: 1e5}};
+const WALL_T = {min: 1, max: 1000}, WALL_L = {min: 1, max: 1e5};   // what a wall's thickness and length can be set to (and what a file may give)
 const H_NOTE = {counter: 'To the worktop', ksink: 'To the worktop', stove: 'To the hob', vanity: 'To the top of the basin', bathtub: 'To the rim of the bath',
   bed: 'To the top of the headboard', sofa: 'To the top of the back', armchair: 'To the top of the back', table: 'To the tabletop', rtable: 'To the tabletop',
   desk: 'To the desktop. The chair stays the same.', workbench: 'To the top of the bench', plant: 'To the top of the leaves; the pot grows with it', bookshelf: 'Taller shelves get more shelves', filecab: 'Taller cabinets get more drawers',
@@ -648,11 +684,17 @@ const H_NOTE = {counter: 'To the worktop', ksink: 'To the worktop', stove: 'To t
   decor: 'To the top of the tallest piece. Sits on a table, desk, cabinet or counter if there’s one under it', minifridge: 'To the top of the fridge', cooler: 'To the top of the bottle',
   toolchest: 'To the top of the lid. Taller chests get more drawers', shopcab: 'To the top of the cabinet', drillpress: 'A floor-standing one; on a bench, desk or table it’s a benchtop one',
   vise: 'Sits on the bench, desk or table under it', floorlamp: 'To the top of the arc. It lights up evening and night renders',
-  nespresso: 'Sits on a counter, table or desk if there’s one under it'};
-const E_NOTE = {tv: 'To the bottom of the screen', whiteboard: 'To the bottom of the board', pegboard: 'To the bottom of the board', shelves: 'To the lowest shelf', custom: 'To the bottom of the object'};
+  nespresso: 'Sits on a counter, table or desk if there’s one under it', ladder: 'It leans against the wall; five shelves, 13 in apart, deepest at the bottom',
+  ssink: 'To the worktop', chair: 'To the top of the back', mastercraft: 'To the top shelf. The five shelves stay evenly spaced',
+  vevorbench: 'To the top of the bench. It adjusts from 69 to 91 cm (27.1 to 36 in)', napa: 'To the tabletop',
+  vevorchest: 'To the top of the lid. The top chest lifts off the rolling cabinet', partsbin: 'To the top. Ten rows of six clear drawers',
+  projscreen: 'From the top of the case to the bottom of the screen, pulled down',
+  grandder: 'To the desktop. It rises from 70 to 116 cm (28 to 45.6 in) for standing. The chair stays the same.',
+  alex: 'To the top. Three drawers over a deep drawer for hanging files', markfrost: 'To the top of the bulb. Sits on a desk, table, counter or cabinet if there’s one under it, and lights up evening and night renders'};
+const E_NOTE = {partsbin: 'To the bottom of the organizer', projscreen: 'To the bottom of the screen, pulled down', graphic: 'To the bottom of the graphic', tv: 'To the bottom of the screen', whiteboard: 'To the bottom of the board', pegboard: 'To the bottom of the board', shelves: 'To the lowest shelf', custom: 'To the bottom of the object'};
 const pickU = (v, units = doc.units) => isImp(units) ? v[1] * IN : v[0];
 const hasHeight = it => it.type in OBJ_H && !(it.type === 'tv' && it.mount !== 'stand');
-const hasElev = it => it.type in OBJ_E && !((it.type === 'tv' || it.type === 'whiteboard' || it.type === 'pegboard') && it.mount === 'stand');
+const hasElev = it => it.type in OBJ_E && !((it.type === 'tv' || it.type === 'whiteboard' || it.type === 'pegboard' || it.type === 'partsbin') && it.mount === 'stand');
 function defHeight(it) {
   const t = it.type, v = OBJ_H[t];
   if (v) return pickU(v);
@@ -664,10 +706,12 @@ function defHeight(it) {
   if (t === 'decor') return pickU(DECOR_H[decorStyle(it.style)]);
   if (t === 'pegboard') return it.mount === 'stand' ? pickU([180, 71]) : pickU([60, 24]);
   if (t === 'custom') return 60;
+  if (t === 'graphic') return it.w * gfxAspect(it);   // a wall graphic keeps its proportions
   return 0;
 }
 function defElev(it) {
   if (it.type === 'tv') return Math.max(40, 125 - Math.min(it.w * .5625, 200) / 2);   // the middle of the screen about 1.25 m up
+  if (it.type === 'graphic') return Math.max(0, pickU([150, 60]) - objH(it) / 2);   // its middle at eye level
   const v = OBJ_E[it.type]; return v ? pickU(v) : 0;
 }
 const objH = it => it.height > 0 && !isPerson(it.type) ? it.height : defHeight(it);
@@ -690,6 +734,124 @@ function loadCustomDefs() {
     w: clamp(N(d.w, 60), 2, 5000), d: clamp(N(d.d, 60), 2, 5000), h: clamp(N(d.h, 60), 1, 1000), elev: clamp(N(d.elev, 0), 0, 2000)}));
 }
 const saveCustomDefs = defs => lsSet(LS.custom, JSON.stringify(defs.map(({id, name, shape, color, wall, w, d, h, elev}) => ({id, name, shape, color, wall, w, d, h, elev}))));
+/* wall graphics: SVG pictures (a logo, artwork, a sign, a decal) hung flat on a wall. Like your own wallpaper, the pictures are kept in
+ * this browser (LS.gfx, each a tile under Custom objects); a drawing keeps each one's name, proportions and colour (doc.graphics), and
+ * exported drawing files carry the pictures. An SVG is cleaned when it comes in (no scripts, event handlers, embedded pages or links
+ * out) and is only ever shown as a picture */
+const GFX_MAX = 1.5e6;   // characters of SVG kept for one picture
+const newGid = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function gfxMeta(g) {   // what a drawing keeps of one: name, proportions (height / width), colour
+  return g && typeof g === 'object' ? {name: String(g.name ?? '').trim().slice(0, 60) || 'Wall graphic', aspect: clamp(Number.isFinite(+g.aspect) && +g.aspect > 0 ? +g.aspect : 1, .01, 100), col: hexOk(g.col) ? g.col.toLowerCase() : '#8a8f96'} : null;
+}
+function loadGfxLib() {
+  let a; try { a = JSON.parse(lsGet(LS.gfx) || '[]'); } catch (e) { a = []; }
+  return (Array.isArray(a) ? a : []).filter(g => g && typeof g === 'object' && typeof g.id === 'string' && typeof g.svg === 'string' && g.svg.length <= GFX_MAX).slice(0, 300)
+    .map(g => Object.assign(gfxMeta(g), {id: g.id.slice(0, 40), svg: g.svg, w0: Number.isFinite(+g.w0) && g.w0 > 2 && g.w0 < 2000 ? +g.w0 : null}, g.hidden ? {hidden: true} : {}));
+}
+let gfxLib = loadGfxLib(), placeGraphic = null;   // your wall graphics, and the one being placed
+const saveGfxLib = () => lsSet(LS.gfx, JSON.stringify(gfxLib));
+const gfxById = id => gfxLib.find(g => g.id === id) || null;
+const gfxInfo = (gid, d = doc) => gfxById(gid) || (d && d.graphics && d.graphics[gid]) || null;
+function gfxAspect(it) { const g = gfxInfo(it.gid); return g && g.aspect > 0 ? g.aspect : 1; }
+function gfxWidth(g) {   // how wide a new one goes up: its own size if the SVG gives one in real units, else 60 cm (24 in), and no taller than 1.5 m
+  const w = g.w0 || (isImp(doc.units) ? 24 * IN : 60); return Math.max(2, Math.min(w, 150 / g.aspect, 1000));
+}
+function cleanSVG(text) {   // {svg, aspect, w0 (its width in cm, if it says)}; throws with the reason it can't be used
+  if (typeof text !== 'string' || !text.trim()) throw new Error('That file is empty.');
+  if (text.length > GFX_MAX * 2) throw new Error('That SVG is too big (over 3 MB).');
+  if (!/http:\/\/www\.w3\.org\/2000\/svg/.test(text)) text = text.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const dom = new DOMParser().parseFromString(text, 'image/svg+xml'), root = dom.documentElement;
+  if (!root || root.localName !== 'svg' || dom.getElementsByTagName('parsererror').length) throw new Error('That file isn’t an SVG this browser can read.');
+  for (const el of [...root.querySelectorAll('script, foreignObject, iframe, object, embed, audio, video, canvas')]) el.remove();
+  for (const el of [root, ...root.querySelectorAll('*')]) for (const a of [...el.attributes]) {
+    const n = a.name.toLowerCase(), v = a.value.trim();
+    if (n.startsWith('on')) el.removeAttribute(a.name);
+    else if ((n === 'href' || n === 'xlink:href' || n === 'src') && !/^#|^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(v)) el.removeAttribute(a.name);   // links out, and pictures from elsewhere
+  }
+  const CM = {mm: .1, cm: 1, in: 2.54, pt: 2.54 / 72, pc: 2.54 / 6};
+  const len = v => { const m = /^\s*([\d.]+(?:e[-+]?\d+)?)\s*(px|pt|pc|mm|cm|in)?\s*$/i.exec(v || ''); if (!m) return null; const x = +m[1]; return isFinite(x) && x > 0 ? {x, u: (m[2] || 'px').toLowerCase()} : null; };
+  const W = len(root.getAttribute('width')), H = len(root.getAttribute('height'));
+  let vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || !vb.every(isFinite) || !(vb[2] > 0 && vb[3] > 0)) {
+    if (!W || !H) throw new Error('That SVG has no size of its own: it needs a viewBox, or a width and a height.');
+    vb = [0, 0, W.x, H.x]; root.setAttribute('viewBox', vb.join(' '));
+  }
+  const aspect = vb[3] / vb[2];
+  if (!(aspect > .01 && aspect < 100)) throw new Error('That SVG is too long and thin to hang on a wall.');
+  root.setAttribute('width', '1000'); root.setAttribute('height', String(Math.max(1, Math.round(1000 * aspect))));   // a size of its own, so it draws the same everywhere
+  const svg = new XMLSerializer().serializeToString(root);
+  if (svg.length > GFX_MAX) throw new Error('That SVG is too big to keep (over 1.5 MB). Try simplifying it, or saving it smaller.');
+  return {svg, aspect, w0: W && CM[W.u] ? W.x * CM[W.u] : null};
+}
+function svgColor(svg) {   // its average colour where it isn't see-through (for the plan); fails if this browser can't draw it
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 48; const g = cv.getContext('2d');
+      try { g.drawImage(im, 0, 0, 48, 48); } catch (e) { rej(new Error('This browser can’t draw that SVG.')); return; }
+      let px; try { px = g.getImageData(0, 0, 48, 48).data; } catch (e) { res('#8a8f96'); return; }
+      let r = 0, gg = 0, b = 0, n = 0;
+      for (let i = 0; i < px.length; i += 4) { const a = px[i + 3] / 255; if (a < .1) continue; r += px[i] * a; gg += px[i + 1] * a; b += px[i + 2] * a; n += a; }
+      const hx = v => clamp(Math.round(v / n), 0, 255).toString(16).padStart(2, '0'); res(n ? '#' + hx(r) + hx(gg) + hx(b) : '#8a8f96');
+    };
+    im.onerror = () => rej(new Error('This browser can’t draw that SVG.'));
+    im.src = svgURL(svg);
+  });
+}
+async function readSVGFile(file) {
+  if (file.size > GFX_MAX * 2) throw new Error('That SVG is too big (over 3 MB).');
+  const c = cleanSVG(await file.text()), col = await svgColor(c.svg);
+  return {id: newGid(), name: String(file.name || '').replace(/\.svgz?$/i, '').trim().slice(0, 60) || 'Wall graphic', svg: c.svg, aspect: c.aspect, col, w0: c.w0 > 2 && c.w0 < 2000 ? Math.round(c.w0 * 10) / 10 : null};
+}
+function addGfx(g) {   // into your menu (or the one already there with the same picture, back in the menu); null if the browser has no room
+  const same = gfxLib.find(q => q.svg === g.svg);
+  if (same) { if (same.hidden) { delete same.hidden; saveGfxLib(); } return same; }
+  gfxLib.push(g); if (!saveGfxLib()) { gfxLib.pop(); return null; }
+  return g;
+}
+function mergeGraphics(pics) {   // pictures that came in an exported drawing file, kept with the same ids; how many were new
+  let n = 0;
+  for (const [id, v] of Object.entries(pics && typeof pics === 'object' ? pics : {})) {
+    if (gfxById(id) || !v || typeof v.svg !== 'string') continue;
+    let c; try { c = cleanSVG(v.svg); } catch (e) { continue; }
+    gfxLib.push(Object.assign(gfxMeta(v), {id: String(id).slice(0, 40), svg: c.svg, aspect: c.aspect, w0: Number.isFinite(+v.w0) && v.w0 > 2 && v.w0 < 2000 ? +v.w0 : null})); n++;
+  }
+  if (n && !saveGfxLib()) toast('This browser has no room left for the pictures of the wall graphics in that file.');
+  return n;
+}
+function graphicImagesFor(docs) {   // the pictures of the wall graphics in these drawings, for an exported file
+  const out = {};
+  for (const d of docs) for (const it of d.items || []) if (it.type === 'graphic' && !out[it.gid]) { const g = gfxById(it.gid); if (g) out[it.gid] = {name: g.name, svg: g.svg, aspect: g.aspect, col: g.col, w0: g.w0}; }
+  return Object.keys(out).length ? out : null;
+}
+const gfxURLs = new Map();   // id -> the picture as a data URL, made once
+function graphics3D() {   // the wall graphics in the drawing for the 3D view: picture (null if it isn't in this browser) and colour
+  const out = {};
+  for (const it of doc.items) if (it.type === 'graphic' && !out[it.gid]) {
+    const g = gfxById(it.gid), m = gfxInfo(it.gid);
+    if (g && !gfxURLs.has(g.id)) gfxURLs.set(g.id, svgURL(g.svg));
+    out[it.gid] = {src: g ? gfxURLs.get(g.id) : null, col: m ? m.col : '#8a8f96'};
+  }
+  return out;
+}
+function syncDocGraphics(d = doc) {   // the drawing keeps each wall graphic's name, proportions and colour (the picture stays in this browser, and in exported files)
+  const keep = {};
+  for (const it of d.items) if (it.type === 'graphic' && !keep[it.gid]) { const g = gfxById(it.gid) || (d.graphics && d.graphics[it.gid]); if (g) keep[it.gid] = gfxMeta(g); }
+  if (Object.keys(keep).length) d.graphics = keep; else delete d.graphics;
+  return d;
+}
+function chooseSVG(then) {   // pick an SVG file; it joins your menu, then then(graphic)
+  const fi = h('input', {type: 'file', accept: '.svg,image/svg+xml'}); if (isIOS()) fi.removeAttribute('accept');
+  fi.addEventListener('change', async () => {
+    const fl = fi.files && fi.files[0]; if (!fl) return;
+    let g;
+    try { g = await readSVGFile(fl); } catch (e) { toast(e && e.message ? e.message : 'That file isn’t an SVG this browser can read.'); return; }
+    const kept = addGfx(g); if (!kept) { toast('This browser has no room left to keep that picture. Remove a few graphics or wallpapers you no longer use.'); return; }
+    refreshLibrary(); then(kept);
+  });
+  fi.click();
+}
+const GFX_THUMB = '<svg viewBox="-46 -34 92 68" preserveAspectRatio="xMidYMid meet"><rect x="-30" y="-24" width="60" height="48" rx="7" fill="none" stroke="#8c929b" stroke-width="1.6" stroke-dasharray="5 4"/><circle cx="10" cy="-9" r="4.5" fill="none" stroke="#2e333a" stroke-width="2"/><path d="M-19 15L-6 0L3 9L9 4L19 15Z" fill="none" stroke="#2e333a" stroke-width="2" stroke-linejoin="round"/></svg>';
 /* wall finishes: a colour and a pattern, for the whole drawing or per wall. Patterns show in the plan and in 3D */
 const WALL_COLORS = [['#f4f2ed', 'Warm white'], ['#ffffff', 'White'], ['#e6e1d8', 'Linen'], ['#d3cbbf', 'Greige'], ['#c6cfbf', 'Sage'], ['#c3d0dc', 'Mist'], ['#e9d3c9', 'Blush'],
   ['#d8b45e', 'Ochre'], ['#c58f78', 'Terracotta'], ['#a65f4b', 'Brick red'], ['#5f7468', 'Forest'], ['#3f5068', 'Navy'], ['#56595e', 'Charcoal'], ['#2c2d30', 'Black']];
@@ -834,14 +996,14 @@ function wallStrips(w, d, jm, cuts = []) {
   return out;
 }
 const halfPoly = (pp, s) => { const sM = mul(add(pp[0], pp[3]), .5), eM = mul(add(pp[1], pp[2]), .5); return s === 'L' ? [pp[0], pp[1], eM, sM] : [sM, eM, pp[2], pp[3]]; };
-const sideCuts = (w, d) => SIDES.flatMap(s => sidePieces(w, s, d).map(p => p.a)).filter(x => x > .01);
 const isDarkHex = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; return (.299 * r + .587 * g + .114 * b) / 255 < .5; };
 /* wall panels and wallpaper: a product hung on one face of a wall (or both). The plan shows a strip on that face; 3D builds it.
  * The ones below come with the app (prices as listed on PANEL_DATE). Ones you import are kept in this browser (LS.fin),
  * and each drawing that uses one carries its own copy (doc.finishes; pictures travel in exported files). */
-const PANEL_DATE = '30 Nov 2026';
+const PANEL_DATE = '30 Nov 2026';   // the five tiles at the end carry their own date (2 Dec 2026)
+const TILE_T = new Set(['subway', 'linear', 'hex']), MOSAIC_T = new Set(['subway', 'linear', 'hex']);   // tiles with joints; tiles whose relief can stand prouder than the sheet's listed thickness
 const PANEL_TYPES = [['slat', 'Wood slats on felt'], ['flute', 'Peel-and-stick slats'], ['print', 'Printed flat panel'], ['shiplap', 'Boards (shiplap)'], ['planks', 'Loose boards, mixed tones'], ['wainscot', 'Raised-panel wainscot'],
-  ['geo', 'Geometric slats'], ['tri', 'Ridged triangle tiles'], ['facet', '3D faceted tiles'], ['diamond', 'Diamond pyramid tiles (Art3d)'], ['lines', 'Crossing lines tiles (Art3d)'], ['subway', 'Subway tile sheets'], ['bamboo', 'Bamboo strips'], ['image', 'Wallpaper or photo']];
+  ['geo', 'Geometric slats'], ['tri', 'Ridged triangle tiles'], ['facet', '3D faceted tiles'], ['diamond', 'Diamond pyramid tiles (Art3d)'], ['lines', 'Crossing lines tiles (Art3d)'], ['subway', 'Subway tiles'], ['linear', 'Linear mosaic (strips)'], ['hex', 'Hexagon mosaic'], ['bamboo', 'Bamboo strips'], ['image', 'Wallpaper or photo']];
 const PANELS = [
   {id: 'murdesign-decora-teak', brand: 'MURdesign', name: 'Decora Teak', type: 'print', w: 121.9, h: 243.8, t: .64, col: '#b88a5c', col2: '#2a2320', pitch: 5.3, slat: 3.5, depth: 0, dir: 'v', grain: .8, sheen: .22, seam: 1, vary: .45,
     shop: 'Home Depot', url: 'https://www.homedepot.ca/product/murdesign-decora-teak-2d-decorative-printed-wall-panels-48-inch-x-96-inch/1001923632', price: 68.73, per: 1, size: '48 × 96 in, 1/4 in', about: 'Printed MDF that looks fluted but is flat'},
@@ -890,6 +1052,23 @@ const PANELS = [
     shop: 'Ceramed', url: 'https://www.ceramed.ca/en/products/acoustic-panel-made-of-white-oak-wooden-slats', price: 149.95, per: 1, size: '22.5 × 96 in, 7/8 in', about: 'Hand-oiled white oak veneer on MDF slats over recycled polyester felt; made in Québec, special order'},
   {id: 'hdg-weathered-hardwood', brand: 'HDG', name: 'Weathered Hardwood Boards', pick: 'Real wood', type: 'planks', w: 121.9, h: 9.84, t: .95, col: '#8c7864', col2: '#5a5752', pitch: 9.84, slat: 9.68, depth: .2, dir: 'h', grain: .7, sheen: .06, seam: 0, vary: 1,
     shop: 'Home Depot', url: 'https://www.homedepot.ca/product/1001075615', price: 54.99, per: 8, size: '3 7/8 in × 4 ft, 3/8 in', about: 'Kiln-dried, oxidized poplar boards in mixed tones; 4.35 stars from 1,390 reviews'},
+
+  /* five peel-and-stick backsplash tiles, priced on 2 Dec 2026 */
+  {id: 'mureno-marble-grey-oblong', brand: 'Mureno', name: 'Marble Grey Oblong', type: 'linear', w: 25.4, h: 28.6, t: .2, col: '#e9e8e5', col2: '#eeeeeb', pitch: 2.05, slat: 11, depth: .15, joint: .12, dir: 'h', grain: 0, sheen: .7, seam: 0, vary: 0,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/mureno-peel-and-stick-backsplash-tile-11-25-inch-x-10-inch-marble-grey-oblong-8-pack/1001027982', price: 59.98, per: 8, date: '2 Dec 2026', size: '10 × 11.25 in sheets',
+    about: 'A linear mosaic: white and grey marble-look, brushed silver and grey strips, glossy; the sheets overlap, no grout. 3.2 stars from 13 reviews'},
+  {id: 'mureno-glass-grey-hex', brand: 'Mureno', name: 'Glass Grey Hex', type: 'hex', w: 25.4, h: 28.6, t: .3, col: '#ecebe8', col2: '#f3f3f1', pitch: 3.6, slat: 3.3, depth: .25, joint: .3, dir: 'v', grain: 0, sheen: .75, seam: 0, vary: .14,
+    shop: 'Home Depot', url: 'https://www.homedepot.ca/product/mureno-peel-and-stick-backsplash-tile-11-25-inch-x-10-inch-glass-grey-hex-8-pack/1001678851', price: 59.98, per: 8, date: '2 Dec 2026', size: '10 × 11.25 in sheets',
+    about: 'Domed glass-look hexagons about 1.4 in across, white marble with a few grey-veined ones; the sheets overlap, no grout'},
+  {id: 'stylovue-subway-white-dark-grey', brand: 'StyloVue', name: 'Subway, Glossy White with Dark Grey Grout', type: 'subway', w: 15, h: 7.5, t: .3, col: '#f5f5f3', col2: '#4b4d51', pitch: 15, slat: 7.5, depth: .1, joint: .15, dir: 'h', grain: 0, sheen: .65, seam: 0, vary: 0,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0CQ8PSV6G', price: 59.99, per: 100, date: '2 Dec 2026', size: '3 × 6 in tiles, 0.12 in',
+    about: 'Single glossy PVC tiles with a dark edge that reads as grout; 100 cover 12 sq ft. 4.6 stars from 1,736 reviews'},
+  {id: 'art3d-subway-3x6-glossy-white', brand: 'Art3d', name: 'Subway 3 × 6, Glossy White', type: 'subway', w: 15.24, h: 7.62, t: .2, col: '#f6f6f4', col2: '#8b8d90', pitch: 15.24, slat: 7.62, depth: .1, joint: .12, dir: 'h', grain: 0, sheen: .6, seam: 0, vary: 0,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B0CBPPDKVD', price: 49.99, per: 102, date: '2 Dec 2026', size: '3 × 6 in tiles',
+    about: 'Single glossy white PVC tiles, laid with a hairline gap; 102 cover about 12.7 sq ft. 4.4 stars from 2,745 reviews'},
+  {id: 'art3d-subway-thick-white-black', brand: 'Art3d', name: 'Thick Subway Sheets, White with Black Grout', type: 'subway', w: 30, h: 30, t: .4, col: '#f7f7f5', col2: '#171717', pitch: 10.16, slat: 5.08, depth: .3, joint: .35, dir: 'h', grain: 0, sheen: .8, seam: 0, vary: 0,
+    shop: 'Amazon.ca', url: 'https://www.amazon.ca/dp/B08PP2NZMD', price: 47.17, per: 10, date: '2 Dec 2026', size: '12 × 12 in sheets of 4 × 2 in tiles',
+    about: 'Thicker, domed gel-look vinyl tiles with black grout lines; 10 sheets cover 10 sq ft. 3.9 stars from 7,226 reviews'},
 ];
 const isMineId = id => typeof id === 'string' && /^u[0-9a-z]{4,39}$/.test(id);
 function cleanFinish(o, keepImg = true) {   // a finish with every field checked; null if it isn't one
@@ -899,7 +1078,7 @@ function cleanFinish(o, keepImg = true) {   // a finish with every field checked
   const t = N(o.t, type === 'image' ? .1 : 1, .05, 20), pitch = N(o.pitch, 4, .3, 200);
   const f = {id: S(o.id, 40), brand: S(o.brand, 40), name: S(o.name, 60) || (type === 'image' ? 'My wallpaper' : 'My panel'), type,
     w: N(o.w, 60, 1, 1000), h: N(o.h, 120, 1, 1000), t, col: hexOk(o.col) ? o.col.toLowerCase() : '#c8a37a', col2: hexOk(o.col2) ? o.col2.toLowerCase() : '#2b2622',
-    pitch, slat: N(o.slat, Math.round(pitch * 65) / 100, .1, pitch), depth: N(o.depth, Math.min(.5, t), 0, t), dir: o.dir === 'h' ? 'h' : 'v',
+    pitch, slat: N(o.slat, Math.round(pitch * 65) / 100, .1, type === 'linear' ? 200 : pitch), depth: N(o.depth, Math.min(.5, t), 0, MOSAIC_T.has(type) ? Math.max(t, 1) : t), dir: o.dir === 'h' ? 'h' : 'v',
     grain: N(o.grain, 0, 0, 1), sheen: N(o.sheen, .15, 0, 1), metal: o.metal ? 1 : 0, frames: Math.round(N(o.frames, 3, 1, 8)), seam: o.seam === 0 || o.seam === false ? 0 : 1, vary: N(o.vary, .4, 0, 1)};
   if (type === 'image') {
     f.imgW = N(o.imgW, 50, 1, 1000); f.imgH = N(o.imgH, 50, 1, 1000); f.col = hexOk(o.avg) ? o.avg.toLowerCase() : f.col;
@@ -907,7 +1086,8 @@ function cleanFinish(o, keepImg = true) {   // a finish with every field checked
   }
   if (type === 'wainscot' || (o.height !== undefined && o.height !== null && +o.height > 0)) f.height = N(o.height, f.h, 5, 1000);   // how high it usually goes
   const url = S(o.url, 500); if (/^https?:\/\/[^\s]+$/i.test(url)) f.url = url;
-  for (const [k, n] of [['shop', 40], ['size', 40], ['about', 160], ['pick', 30]]) { const v = S(o[k], n); if (v) f[k] = v; }
+  for (const [k, n] of [['shop', 40], ['size', 40], ['about', 160], ['pick', 30], ['date', 20]]) { const v = S(o[k], n); if (v) f[k] = v; }
+  if (TILE_T.has(type)) f.joint = N(o.joint, .2, .03, 3);   // the joint between tiles, cm
   if (Number.isFinite(+o.price) && +o.price > 0) f.price = Math.round(Math.min(+o.price, 1e6) * 100) / 100;
   if (Number.isFinite(+o.cover) && +o.cover > 0 && type !== 'image') f.cover = Math.round(Math.min(+o.cover, f.w * f.h) * 10) / 10;   // what one covers once they overlap (cm²), if less than its size
   f.per = Math.round(N(o.per, 1, 1, 1000));
@@ -1018,6 +1198,21 @@ function swatchImg(fin, cls = 'fsw') {
   finSwatch(fin).then(u => { if (u) im.src = u; }); return im;
 }
 const OPTYPES = ['door', 'door2', 'slide', 'window', 'open'];
+/* how far a door is open: swinging doors turn their leaves 90° (open), 45° (half open) or not at all (closed); a sliding door's
+ * panel slides all the way, halfway or not at all. Doors drawn before this keep their look: swinging ones open, sliding ones closed */
+const DOOR_STATES = [['open', 'Open'], ['half', 'Half open'], ['closed', 'Closed']];
+const hasState = o => o.type === 'door' || o.type === 'door2' || o.type === 'slide';
+const stateOf = (type, st) => st === 'open' || st === 'half' || st === 'closed' ? st : type === 'slide' ? 'closed' : 'open';
+const opState = o => stateOf(o.type, o.state);
+const OPEN_DEG = {open: 90, half: 45, closed: 0};
+/* a swinging door's leaves on the plan, in the opening's own frame before the hinge and swing flips (x along the wall, y < 0 on the
+ * side it opens to, hh half the wall's thickness): each turns about its hinge h, runs along e for L and is thick along m */
+function leavesOf(type, W, hh, st) {
+  const a = OPEN_DEG[stateOf(type, st)] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const one = (hx, dir, L) => ({h: P(hx, -hh), e: P(dir * c, -s), m: P(dir * s, c), L, dir});
+  return type === 'door' ? [one(-W / 2, 1, W)] : type === 'door2' ? [one(-W / 2, 1, W / 2), one(W / 2, -1, W / 2)] : [];
+}
+const leafTip = l => add(l.h, mul(l.e, l.L));
 const ROOM_COLORS = [['#efe6d3', 'Sand'], ['#dce9dc', 'Sage'], ['#dbe7f1', 'Sky'], ['#f1dfda', 'Rose'], ['#e6e0ef', 'Lilac'], ['#f2eac6', 'Butter'], ['#e3e5e1', 'Stone'], ['#ffffff', 'White']];
 const ROOM_NAMES = ['Living room', 'Kitchen', 'Dining room', 'Bedroom', 'Primary bedroom', 'Guest room', 'Bathroom', 'En suite', 'Powder room', 'Hallway', 'Entry', 'Office', 'Closet', 'Walk-in closet', 'Laundry', 'Pantry', 'Garage', 'Storage', 'Family room', 'Balcony', 'Porch', 'Utility'];
 function defSize(t) {
@@ -1026,6 +1221,7 @@ function defSize(t) {
   if (L.op) return imp ? L.w[1] * IN : L.w[0];
   if (L.mount) return mountSize(t, mountOf(t));
   if (L.user && placeCustom) return [placeCustom.w, placeCustom.d];
+  if (L.gfx) return [placeGraphic ? gfxWidth(placeGraphic) : 60, imp ? .2 * IN : .5];   // a wall graphic: a print a few millimetres thick
   const [m, i] = L.chairs && !chairsOf(t) ? L.bare : L.s; return imp ? [i[0] * IN, i[1] * IN] : m.slice();
 }
 
@@ -1060,6 +1256,10 @@ const SYM = {
     return R(-w / 2, -h / 2, w, h, 'sym', 2) + R(-w / 2 + m, by, bw, bh, 'symL', 4) + R(m / 2, by, bw, bh, 'symL', 4)
       + C(-w / 2 + m + bw / 2, by + bh / 2, 2.2, 'symL') + C(m / 2 + bw / 2, by + bh / 2, 2.2, 'symL') + C(0, -h / 2 + m * .7 + 1.5, 2.5, 'symF');
   },
+  ssink(w, h) {   // one bowl sunk into the worktop, its drain in the middle and the tap behind it
+    const m = Math.min(6, w * .08), by = -h / 2 + m + 5, bh = h - 2 * m - 5;
+    return R(-w / 2, -h / 2, w, h, 'sym', 2) + R(-w / 2 + m, by, w - 2 * m, bh, 'symL', 4) + C(0, by + bh / 2, 2.2, 'symL') + C(0, -h / 2 + m * .7 + 1.5, 2.5, 'symF');
+  },
   stove(w, h) {
     const k = Math.min(w, h), r1 = k * .15, r2 = k * .11;
     return R(-w / 2, -h / 2, w, h, 'sym', 2) + C(-w / 4, -h / 2 + h * .3, r1, 'symL') + C(w / 4, -h / 2 + h * .3, r2, 'symL')
@@ -1090,6 +1290,7 @@ const SYM = {
     return s + (d ? Pt(d, 'symT') : '');
   },
   armchair(w, h) { return SYM.sofa(w, h); },
+  chair: (w, h) => `<g transform="rotate(180)">${chairSym(w, h)}</g>`,   // the seat, its back at the back
   beanbag(w, h) {   // a soft sack seen from above: a rounded outline, the hollow you sit in, creases toward the back
     const rx = w / 2, ry = h / 2; let d = '';
     for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); d += (i ? Lt : M)(Math.sign(c) * Math.pow(Math.abs(c), .82) * rx, Math.sign(s) * Math.pow(Math.abs(s), .82) * ry); }
@@ -1180,6 +1381,18 @@ const SYM = {
     if (on) for (const c of ovalChairs(w, h)) s += `<g transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(c.deg)})">${chairSym(c.cw, c.cd)}</g>`;
     return s + Pt('M' + ovalPts(a, b, 64).map(p => f(p.x) + ' ' + f(p.y)).join('L') + 'Z', 'sym');
   },
+  napa(w, h, it) {   // a racetrack top (straight sides, round ends) with its two panel legs dashed under it; office chairs along the sides and one at each end
+    const on = !it || it.chairs !== false, r = tableRect('napa', w, h, on), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2, px = a * .5, d = b * .62;
+    let s = '';
+    if (on) for (const c of ovalChairs(w, h, 'napa')) s += `<g transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(c.deg)})">${chairSym(c.cw, c.cd)}</g>`;
+    return s + R(-a, -b, 2 * a, 2 * b, 'sym', Math.min(a, b)) + Pt([-1, 1].map(k => M(k * px, -d) + `V${f(d)}`).join(''), 'symD');
+  },
+  grandder(w, h, it) {   // the Grandder standing desk: an L of two boards spliced at the corner (the seam dashed), its chair in the corner of the L
+    const {dm, rw} = ldeskArms(w, h, 'grandder'), L = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [w / 2 - rw, h / 2], [w / 2 - rw, -h / 2 + dm], [-w / 2, -h / 2 + dm]];
+    let s = Pt('M' + L.map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z', 'sym') + Pt(M(w / 2 - rw, -h / 2) + `V${f(-h / 2 + dm)}`, 'symD');
+    if (!it || it.chairs !== false) { const k = ldeskChair(w, h, 'grandder'); s += `<g transform="translate(${f(k.x)} ${f(k.y)}) rotate(45)">${chairSym(k.cw, k.cd)}</g>`; }
+    return s;
+  },
   ldesk(w, h, it) {   // a long top across the back and a return down the right side (Mirror puts it on the left); the chair in the corner
     const {dm, rw} = ldeskArms(w, h), L = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [w / 2 - rw, h / 2], [w / 2 - rw, -h / 2 + dm], [-w / 2, -h / 2 + dm]];
     let s = Pt('M' + L.map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z', 'sym');
@@ -1230,6 +1443,46 @@ const SYM = {
     return R(-r + 1.2, by, w - 2.4, 10, 'symB', 2.6) + Pt(M(-r, by + 8.5) + `V${f(hc)}A${f(r)} ${f(r)} 0 0 0 ${f(r)} ${f(hc)}V${f(by + 8.5)}Z`, 'sym')
       + C(0, hc - .6, r - .9, 'symH') + C(0, hc - .6, r - 3.6, 'sym') + C(0, hc + r * .62, 1.8, 'symF');
   },
+  ladder(w, h) {   // from above: the five shelves from the wall, the top one smallest, and the two rails
+    const tw = Math.max(5, w / 2 - 2.05), back = -h / 2 + .2;
+    let s = '';
+    for (let i = 0; i < 5; i++) s += R(-tw, back, 2 * tw, Math.max(6, h * (1 - i / 7)) - .2, i ? 'symL' : 'sym', .6);
+    return s + R(-w / 2, -h / 2, 1.75, h, 'symF', .3) + R(w / 2 - 1.75, -h / 2, 1.75, h, 'symF', .3);
+  },
+  mastercraft(w, h) {   // from above: the top shelf's board between its beams, and the angle post at each corner
+    const p = Math.min(3.8, w * .15, h * .15), bm = Math.min(2.2, h * .18);
+    return R(-w / 2, -h / 2, w, h, 'sym', .3) + R(-w / 2 + p * .4, -h / 2 + bm, w - p * .8, h - 2 * bm, 'symB')
+      + [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => Pt(M(sx * w / 2, sy * (h / 2 - p)) + `V${f(sy * h / 2)}H${f(sx * (w / 2 - p))}`, 'symA')).join('');
+  },
+  vevorbench(w, h) {   // the butcher-block top, its strips running the length, and the power strip on the front by the right end
+    const n = clamp(Math.round(h / 5.6), 2, 60), sl = Math.min(32, w * .3), x1 = w / 2 - Math.min(2.5, w * .06) - Math.min(8, w * .06);
+    let d = ''; for (let i = 1; i < n; i++) d += M(-w / 2 + 1, -h / 2 + i * h / n) + `H${f(w / 2 - 1)}`;
+    return R(-w / 2, -h / 2, w, h, 'sym', .8) + Pt(d, 'symT') + R(x1 - sl, h / 2 - .5, sl, Math.min(2.5, h * .07), 'symF', .6);
+  },
+  alex(w, h) {   // the top; the drawer fronts face the room
+    return R(-w / 2, -h / 2, w, h, 'sym', .8) + Pt(M(-w / 2 + Math.min(1.8, w * .08), h / 2 - Math.min(1.8, h * .06)) + `H${f(w / 2 - Math.min(1.8, w * .08))}`, 'symT');
+  },
+  vevorchest(w, h) {   // from above: the lid of the top chest over the cabinet, its handles along the front, the screwdriver rack on the left end
+    const rw = Math.min(7.1, w * .118), x0 = -w / 2 + rw, rl = Math.min(27.3, h * .98);
+    let s = R(x0, -h / 2, w / 2 - x0, h, 'symF', .8) + R(x0 + 1.2, -h / 2 + 1.2, w / 2 - x0 - 2.4, h - 3.4, 'symH', .5) + R(x0 + 2, h / 2 - 1.2, w / 2 - x0 - 4, 1.2, 'symB', .3) + R(-w / 2, -rl / 2, rw, rl, 'symF', .5);
+    for (let i = 0; i < 6; i++) s += C(-w / 2 + rw / 2, -rl / 2 + rl * (i + .5) / 6, Math.min(.9, rw * .15), 'symB');
+    return s;
+  },
+  partsbin(w, h) {   // from above: the black case, the orange frame and the drawers' fronts at the front
+    return R(-w / 2, -h / 2, w, h, 'symF', .8) + R(-w / 2, h / 2 - Math.min(1.5, h * .1), w, Math.min(1.5, h * .1), 'symB', .3);
+  },
+  projscreen(w, h, it) {   // from above: the case along the wall with its end caps, and the screen's line (dashed when it's rolled up)
+    const c = Math.min(2.5, w * .06), fw = w * .448;
+    return R(-w / 2, -h / 2, w, h, 'sym', Math.min(3, h * .4)) + R(-w / 2, -h / 2, c, h, 'symH', .6) + R(w / 2 - c, -h / 2, c, h, 'symH', .6) + Pt(M(-fw, h * .15) + `H${f(fw)}`, it && it.style === 'up' ? 'symD' : 'symA');
+  },
+  markfrost(w, h) {   // from above: the round bulb over the marble base, the filament's coil in its middle
+    const r = Math.min(w, h) / 2;
+    return C(0, 0, r, 'symB') + C(0, 0, r * .58, 'symL') + C(0, 0, r * .19, 'symT') + C(0, 0, Math.min(1.2, r * .12), 'symF');
+  },
+  graphic(w, h, it) {   // a wall graphic from above: a thin strip in its colour against the wall (drawn at least 2.5 cm deep, so it shows)
+    const g = it && gfxInfo(it.gid), col = g && hexOk(g.col) ? g.col : '#8a8f96';
+    return `<rect class="symU" style="fill:${col}" x="${f(-w / 2)}" y="${f(-h / 2)}" width="${f(w)}" height="${f(Math.max(h, 2.5))}" rx=".4"/>`;
+  },
   custom(w, h, it) {   // your own object: its shape in its colour; dashed when it's off the floor
     const col = it && hexOk(it.color) ? it.color : OBJ_COLORS[0][0], up = it && objE(it) > 0, cls = up ? 'symE' : 'symU', st = `fill:${col}`;
     const sh = it && it.shape === 'cyl' ? `<ellipse class="${cls}" style="${st}" cx="0" cy="0" rx="${f(w / 2)}" ry="${f(h / 2)}"/>`
@@ -1244,13 +1497,13 @@ const SYM = {
       + headSym(0, hy, r, it);
   },
   walking(w, h, it) {
-    const fx = w * .151, fw = w * .095, ty = -h * .118, r = Math.min(w * .17, h * .16), sh = w * .345;
+    const fx = w * .151, fw = w * .095, ty = -h * .118, r = Math.min(w * .17, h * .16);
     return R(-fx - fw, h * .02, fw * 2, h * .48, 'sym', fw * .9) + R(fx - fw, -h * .5, fw * 2, h * .45, 'sym', fw * .9)   // left foot ahead, right behind
       + R(-w / 2, ty - h * .27, w * .17, h * .31, 'sym', w * .08) + R(w * .33, ty - h * .04, w * .17, h * .31, 'sym', w * .08)   // arms swing the other way
       + E(0, ty, w * .42, h * .19) + headSym(0, ty, r, it);
   },
   sitting(w, h, it) {
-    const ty = -h * .333, r = Math.min(w * .17, h * .155), sh = w * .345;
+    const ty = -h * .333, r = Math.min(w * .17, h * .155);
     return R(-w * .245, h * .12, w * .19, h * .38, 'sym', w * .08) + R(w * .055, h * .12, w * .19, h * .38, 'sym', w * .08)   // feet
       + R(-w * .27, -h * .447, w * .237, h * .795, 'sym', w * .09) + R(w * .033, -h * .447, w * .237, h * .795, 'sym', w * .09)   // thighs
       + R(-w * .415, -h * .4, w * .139, h * .63, 'sym', w * .06) + R(w * .276, -h * .4, w * .139, h * .63, 'sym', w * .06)   // forearms
@@ -1304,13 +1557,23 @@ function personThumb(key, style) {
   }
   return `<svg viewBox="${vb.join(' ')}" preserveAspectRatio="xMidYMid meet"><g class="it">${body}</g></svg>`;
 }
-function openingBody(type, W, t) {
+function openingBody(type, W, t, st) {
   const h = t / 2, x0 = -W / 2, x1 = W / 2;
   const jamb = Pt(M(x0, -h) + `V${f(h)}` + M(x1, -h) + `V${f(h)}`, 'opJ');
+  st = stateOf(type, st);
   switch (type) {
-    case 'door': return jamb + Pt(M(x0, -h - W) + `A${f(W)} ${f(W)} 0 0 1 ${f(x1)} ${f(-h)}`, 'opArc') + Pt(M(x0, -h) + `V${f(-h - W)}`, 'opLeaf');
-    case 'door2': { const r = W / 2; return jamb + Pt(M(x0, -h - r) + `A${f(r)} ${f(r)} 0 0 1 0 ${f(-h)}` + M(x1, -h - r) + `A${f(r)} ${f(r)} 0 0 0 0 ${f(-h)}`, 'opArc') + Pt(M(x0, -h) + `V${f(-h - r)}` + M(x1, -h) + `V${f(-h - r)}`, 'opLeaf'); }
-    case 'slide': { const pw = W * .56, ph = Math.max(2, t * .22); return jamb + R(x0, -ph - 0.5, pw, ph, 'opPanel') + R(x1 - pw, 0.5, pw, ph, 'opPanel'); }
+    case 'door': case 'door2': {   // each leaf from its hinge, and the arc it has swung through (none when it's closed)
+      let arc = '', lf = '';
+      for (const l of leavesOf(type, W, h, st)) {
+        const tp = leafTip(l); lf += M(l.h.x, l.h.y) + `L${f(tp.x)} ${f(tp.y)}`;
+        if (st !== 'closed') arc += M(tp.x, tp.y) + `A${f(l.L)} ${f(l.L)} 0 0 ${l.dir > 0 ? 1 : 0} ${f(l.h.x + l.dir * l.L)} ${f(-h)}`;
+      }
+      return jamb + (arc ? Pt(arc, 'opArc') : '') + Pt(lf, 'opLeaf');
+    }
+    case 'slide': {   // two panels; the one on the opening side slides behind the other
+      const pw = W * .56, ph = Math.max(2, t * .22), sh = st === 'open' ? W - pw : st === 'half' ? (W - pw) / 2 : 0;
+      return jamb + R(x0 + sh, -ph - 0.5, pw, ph, 'opPanel') + R(x1 - pw, 0.5, pw, ph, 'opPanel');
+    }
     case 'window': return R(x0, -h, W, t, 'opWin') + Pt(M(x0, -t * .1) + `H${f(x1)}` + M(x0, t * .1) + `H${f(x1)}`, 'opGlass');
     default: return jamb + Pt(M(x0, -h) + `H${f(x1)}` + M(x0, h) + `H${f(x1)}`, 'opDash');
   }
@@ -1333,21 +1596,24 @@ const isEmptyDoc = d => !(d.walls.length || d.rooms.length || d.items.length || 
 function normalizeDoc(src) {
   const d = src && typeof src === 'object' ? (src.doc && src.doc.walls ? src.doc : src) : {};
   const N = (v, def = 0) => Number.isFinite(+v) ? +v : def;
+  const objs = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [];   // a list from a file, without its broken entries
+  const X = (v, def = 0) => clamp(N(v, def), -1e6, 1e6);   // a position: within 10 km of the origin (further breaks drawing it)
   const units = UNITS.some(u => u[0] === d.units) ? d.units : 'm';
   const pos = v => v === null || v === undefined || v === '' || !isFinite(+v) || +v <= 0 ? null : +v;      // "not set" stays null
   const nonneg = v => v === null || v === undefined || v === '' || !isFinite(+v) || +v < 0 ? null : +v;
   const dh = defaultHeights(units), heights = {};
   for (const k of Object.keys(dh)) { const v = k === 'sillHeight' ? nonneg(d[k]) : pos(d[k]); heights[k] = v === null ? dh[k] : v; }
   const out = {app: 'floorplanner', version: 1, name: String(d.name || 'Untitled plan').slice(0, 120), units,
-    wallThickness: N(d.wallThickness, 15) > 0 ? N(d.wallThickness, 15) : 15, ...(hexOk(d.wallColor) ? {wallColor: d.wallColor.toLowerCase()} : {}), ...(patOk(d.wallPattern) && d.wallPattern !== 'plain' ? {wallPattern: d.wallPattern} : {}), ...heights, showLengths: d.showLengths !== false, showAreas: d.showAreas !== false,
+    wallThickness: N(d.wallThickness, 15) > 0 ? Math.min(N(d.wallThickness, 15), WALL_T.max) : 15, ...(hexOk(d.wallColor) ? {wallColor: d.wallColor.toLowerCase()} : {}), ...(patOk(d.wallPattern) && d.wallPattern !== 'plain' ? {wallPattern: d.wallPattern} : {}), ...heights, showLengths: d.showLengths !== false, showAreas: d.showAreas !== false,
     seq: 0, walls: [], openings: [], rooms: [], items: [], dims: [], texts: []};
   const fins = {};   // your own finishes, as this drawing carries them
   if (d.finishes && typeof d.finishes === 'object' && !Array.isArray(d.finishes)) for (const [k, v] of Object.entries(d.finishes).slice(0, 200)) { const fz = cleanFinish(Object.assign({}, v, {id: k}), false); if (fz && isMineId(fz.id)) fins[fz.id] = fz; }
-  const ids = new Set(); let mx = 0, extra = 0;
-  const take = (id, p) => { id = String(id ?? ''); if (id[0] !== p || ids.has(id) || id.length < 2) id = p + 'n' + (++extra); ids.add(id); const k = +id.slice(1); if (Number.isFinite(k)) mx = Math.max(mx, k); return id; };
+  const ids = new Set(), used = new Set(); let mx = 0, extra = 0;   // used: every id the file gives, so a made-up one never takes one of them
+  for (const k of ['walls', 'openings', 'rooms', 'items', 'dims', 'texts']) for (const o of objs(d[k])) used.add(String(o.id ?? ''));
+  const take = (id, p) => { id = String(id ?? ''); if (id[0] !== p || ids.has(id) || id.length < 2) { do id = p + 'n' + (++extra); while (ids.has(id) || used.has(id)); } ids.add(id); const k = +id.slice(1); if (Number.isFinite(k) && k < 1e9) mx = Math.max(mx, k); return id; };   // (a huge number would stop new ids from counting up)
   const wmap = new Map(), panelOk = id => BUILTIN.has(id) || !!fins[id];
-  for (const w of Array.isArray(d.walls) ? d.walls : []) {
-    const nw = {id: take(w.id, 'w'), x1: N(w.x1), y1: N(w.y1), x2: N(w.x2), y2: N(w.y2), thickness: N(w.thickness, out.wallThickness) > 0 ? N(w.thickness, out.wallThickness) : out.wallThickness};
+  for (const w of objs(d.walls)) {
+    const nw = {id: take(w.id, 'w'), x1: X(w.x1), y1: X(w.y1), x2: X(w.x2), y2: X(w.y2), thickness: N(w.thickness, out.wallThickness) > 0 ? Math.min(N(w.thickness, out.wallThickness), WALL_T.max) : out.wallThickness};
     const sides = {};
     for (const s of SIDES) {
       let src = w.sides && typeof w.sides === 'object' && !Array.isArray(w.sides) ? w.sides[s] : null;
@@ -1370,25 +1636,30 @@ function normalizeDoc(src) {
     const v = w.sides && w.sides[s]; if (!v || !v.spans) continue;
     for (const sp of v.spans) for (const k of ['fromW', 'toW']) if (k in sp) { const id = wmap.get(String(sp[k])); if (id && id !== w.id) sp[k] = id; else delete sp[k]; }
   }
-  for (const o of Array.isArray(d.openings) ? d.openings : []) {
+  for (const o of objs(d.openings)) {
     const wid = wmap.get(String(o.wallId)); if (!wid) continue;
-    const no = {id: take(o.id, 'o'), wallId: wid, type: OPTYPES.includes(o.type) ? o.type : 'door', offset: N(o.offset), width: Math.max(10, N(o.width, 80)), hinge: !!o.hinge, swing: !!o.swing, height: pos(o.height), sill: nonneg(o.sill)};
+    const no = {id: take(o.id, 'o'), wallId: wid, type: OPTYPES.includes(o.type) ? o.type : 'door', offset: X(o.offset), width: clamp(N(o.width, 80), 10, 1e5), hinge: !!o.hinge, swing: !!o.swing, height: pos(o.height), sill: nonneg(o.sill)};
     const fz = canFinish(no) && o.finish && typeof o.finish === 'object' ? cleanDoorFin(o.finish, panelOk) : null; if (fz) no.finish = fz;
+    if (hasState(no) && (o.state === 'open' || o.state === 'half' || o.state === 'closed')) no.state = o.state;
     out.openings.push(no);
   }
-  for (const r of Array.isArray(d.rooms) ? d.rooms : []) {
-    const pts = (Array.isArray(r.pts) ? r.pts : []).map(p => P(N(p.x), N(p.y))); if (pts.length < 3) continue;
-    out.rooms.push({id: take(r.id, 'r'), name: String(r.name ?? 'Room').slice(0, 80), color: /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ROOM_COLORS[0][0], pts, lx: N(r.lx), ly: N(r.ly), ceiling: pos(r.ceiling)});
+  for (const r of objs(d.rooms)) {
+    const pts = objs(r.pts).map(p => P(X(p.x), X(p.y))); if (pts.length < 3) continue;
+    out.rooms.push({id: take(r.id, 'r'), name: String(r.name ?? 'Room').slice(0, 80), color: /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ROOM_COLORS[0][0], pts, lx: X(r.lx), ly: X(r.ly), ceiling: pos(r.ceiling)});
   }
-  for (const it of Array.isArray(d.items) ? d.items : []) {
-    if (!LIB[it.type] || LIB[it.type].op) continue;
-    const ni = {id: take(it.id, 'i'), type: it.type, x: N(it.x), y: N(it.y), w: Math.max(2, N(it.w, 60)), h: Math.max(2, N(it.h, 60)), rot: N(it.rot), flip: !!it.flip, label: String(it.label ?? '').slice(0, 60)};
+  for (const it of objs(d.items)) {
+    if (!Object.prototype.hasOwnProperty.call(LIB, it.type) || LIB[it.type].op) continue;   // only real object types (not a name every object has, like "constructor")
+    const gr = it.type === 'graphic'; if (gr && !(typeof it.gid === 'string' && it.gid)) continue;   // a wall graphic needs its picture's id
+    const ni = {id: take(it.id, 'i'), type: it.type, x: X(it.x), y: X(it.y), w: clamp(N(it.w, 60), gr ? 1 : 2, gr ? 1000 : OBJ_LIMITS.size.max), h: gr ? clamp(N(it.h, .5), .1, 30) : clamp(N(it.h, 60), 2, OBJ_LIMITS.size.max), rot: N(it.rot) % 360, flip: !!it.flip, label: String(it.label ?? '').slice(0, 60)};
+    if (gr) { ni.gid = it.gid.slice(0, 40); ni.name = String(it.name ?? '').trim().slice(0, 60) || 'Wall graphic'; }
     if (it.type === 'stairs') ni.steps = clamp(Math.round(N(it.steps, ni.h / 25)), 2, 60);
     if (LIB[it.type].mount) ni.mount = it.mount === 'stand' ? 'stand' : 'wall';
     if (LIB[it.type].chairs) ni.chairs = it.chairs !== false;   // drawings from before had them all with chairs
     if (it.type === 'decor') ni.style = decorStyle(it.style);
+    if (it.type === 'napa') ni.style = napaFin(it.style);
+    if (it.type === 'projscreen') ni.style = screenPos(it.style);
     if (it.type === 'custom') Object.assign(ni, customFields(it));
-    if (!LIB[it.type].person && it.type in OBJ_H) { const v = pos(it.height); if (v !== null) ni.height = Math.min(v, OBJ_LIMITS.height.max); else if (it.type === 'custom') ni.height = 60; }
+    if (!LIB[it.type].person && it.type in OBJ_H && it.type !== 'graphic') { const v = pos(it.height); if (v !== null) ni.height = Math.min(v, OBJ_LIMITS.height.max); else if (it.type === 'custom') ni.height = 60; }
     if (it.type in OBJ_E) { const v = nonneg(it.elev); if (v !== null) ni.elev = Math.min(v, OBJ_LIMITS.elev.max); }
     if (LIB[it.type].person) {
       ni.style = personStyle(it.style); const ht = N(it.height, 0);
@@ -1396,19 +1667,22 @@ function normalizeDoc(src) {
     }
     out.items.push(ni);
   }
-  for (const m of Array.isArray(d.dims) ? d.dims : []) out.dims.push({id: take(m.id, 'd'), x1: N(m.x1), y1: N(m.y1), x2: N(m.x2), y2: N(m.y2), off: N(m.off)});
-  for (const t of Array.isArray(d.texts) ? d.texts : []) out.texts.push({id: take(t.id, 't'), x: N(t.x), y: N(t.y), text: String(t.text ?? '').slice(0, 200), size: clamp(N(t.size, 15), 8, 60)});
-  out.seq = Math.max(mx, N(d.seq)) + extra + 1;
+  const gm = d.graphics && typeof d.graphics === 'object' ? d.graphics : {};   // the wall graphics it uses: name, proportions, colour
+  for (const it of out.items) if (it.type === 'graphic' && gm[it.gid] && !(out.graphics && out.graphics[it.gid])) (out.graphics || (out.graphics = {}))[it.gid] = gfxMeta(gm[it.gid]);
+  for (const m of objs(d.dims)) out.dims.push({id: take(m.id, 'd'), x1: X(m.x1), y1: X(m.y1), x2: X(m.x2), y2: X(m.y2), off: X(m.off)});
+  for (const t of objs(d.texts)) out.texts.push({id: take(t.id, 't'), x: X(t.x), y: X(t.y), text: String(t.text ?? '').slice(0, 200), size: clamp(N(t.size, 15), 8, 60)});
+  out.seq = Math.max(mx, Math.min(N(d.seq), 1e9)) + extra + 1;
   const keep = {}; for (const id of sidePanels(out)) if (fins[id]) keep[id] = fins[id];
   if (Object.keys(keep).length) out.finishes = keep;
   return out;
 }
 
 /* ================= state ================= */
-const LS = {index: 'floorplanner.index.v1', doc: id => 'floorplanner.doc.v1.' + id, auto: 'floorplanner.autosave.v1', prefs: 'floorplanner.prefs.v1', custom: 'floorplanner.custom.v1', fin: 'floorplanner.finishes.v1'};
+const LS = {index: 'floorplanner.index.v1', doc: id => 'floorplanner.doc.v1.' + id, auto: 'floorplanner.autosave.v1', prefs: 'floorplanner.prefs.v1', custom: 'floorplanner.custom.v1', fin: 'floorplanner.finishes.v1', gfx: 'floorplanner.graphics.v1'};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
-const prefs = Object.assign({units: 'm', grid: true, snap: true, autoRoom: true, roomWalls: true, personStyle: 'male'}, JSON.parse(lsGet(LS.prefs) || '{}'));
+const prefs = Object.assign({units: 'm', grid: true, snap: true, autoRoom: true, roomWalls: true, personStyle: 'male'},
+  (() => { try { const o = JSON.parse(lsGet(LS.prefs) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } })());   // damaged settings: start from the defaults
 const savePrefs = () => lsSet(LS.prefs, JSON.stringify(prefs));
 
 let doc = newDoc(prefs.units);
@@ -1629,10 +1903,12 @@ function openingSVG(o, w, cls = '') {
   const a = wA(w), u = wU(w), c = add(a, mul(u, o.offset)), ang = Math.atan2(u.y, u.x) / D2R, dc = doorColor(o);
   let leaf = '';
   if (dc) {   // a finished door: its leaves drawn as thin boards in its colour
-    const W = o.width, hh = w.thickness / 2, L = o.type === 'door' ? W : W / 2, R = (x, y, ww, hh2) => `<rect class="opFill" x="${f(x)}" y="${f(y)}" width="${f(ww)}" height="${f(hh2)}" style="fill:${dc}"/>`;
-    leaf = R(-W / 2, -hh - L, 4, L) + (o.type === 'door2' ? R(W / 2 - 4, -hh - L, 4, L) : '');
+    for (const l of leavesOf(o.type, o.width, w.thickness / 2, opState(o))) {
+      const tp = leafTip(l), q = [l.h, tp, add(tp, mul(l.m, 4)), add(l.h, mul(l.m, 4))];
+      leaf += `<path class="opFill" d="M${q.map(p => f(p.x) + ' ' + f(p.y)).join('L')}Z" style="fill:${dc}"/>`;
+    }
   }
-  return `<g class="op${cls}" transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(ang)}) scale(${o.hinge ? -1 : 1} ${o.swing ? -1 : 1})">${leaf}${openingBody(o.type, o.width, w.thickness)}</g>`;
+  return `<g class="op${cls}" transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(ang)}) scale(${o.hinge ? -1 : 1} ${o.swing ? -1 : 1})">${leaf}${openingBody(o.type, o.width, w.thickness, opState(o))}</g>`;
 }
 function opsSVG(d, o) {
   let s = '';
@@ -1695,6 +1971,7 @@ function gridSVG() { const {w, h} = svgSize(); return gridPaths(toW(P(0, 0)), to
 function gridPaths(a, b, [mi, ma]) {
   let dm = '', dM = '';
   const x0 = Math.floor(a.x / mi), x1 = Math.ceil(b.x / mi), y0 = Math.floor(a.y / mi), y1 = Math.ceil(b.y / mi);
+  if (![x0, x1, y0, y1].every(v => Math.abs(v) < 1e9) || x1 - x0 > 5000 || y1 - y0 > 5000) return '';   // a view far beyond any drawing: no grid (rather than a loop that never ends)
   const isMaj = v => Math.abs(v / ma - Math.round(v / ma)) < 1e-6;
   for (let i = x0; i <= x1; i++) { const x = i * mi, seg = `M${f(x)} ${f(a.y)}V${f(b.y)}`; if (isMaj(x)) dM += seg; else dm += seg; }
   for (let j = y0; j <= y1; j++) { const y = j * mi, seg = `M${f(a.x)} ${f(y)}H${f(b.x)}`; if (isMaj(y)) dM += seg; else dm += seg; }
@@ -1882,7 +2159,7 @@ const fitOn = () => prefs.snap && !altDown;
 const fitTol = () => (penMode || matchMedia('(pointer: coarse)').matches ? 16 : 10) / view.s;
 const itemAxes = rot => { const r = (rot || 0) * D2R; return [P(Math.cos(r), Math.sin(r)), P(-Math.sin(r), Math.cos(r))]; };
 const halfAlong = (a, ux, uy, w, h) => Math.abs(dot(a, ux)) * w / 2 + Math.abs(dot(a, uy)) * h / 2;
-function snapAxis(a, b, p, ea, eb, skipId, tol) {   // the nearest snap for a box centred at p, moving along a
+function snapAxis(a, b, p, ea, eb, skipId, tol, wallsOnly) {   // the nearest snap for a box centred at p, moving along a (wallsOnly: to wall faces, not other objects)
   const pa = dot(p, a), pb = dot(p, b), lo = pa - ea, hi = pa + ea, blo = pb - eb, bhi = pb + eb;
   let best = null;
   const offer = (shift, v, kind, s0, s1) => {
@@ -1897,7 +2174,7 @@ function snapAxis(a, b, p, ea, eb, skipId, tol) {   // the nearest snap for a bo
     if (bhi < s0 - 1 || blo > s1 + 1) continue;   // not alongside this wall
     if (pa >= c) offer(c + t - lo, c + t, 'wall', s0, s1); else offer(c - t - hi, c - t, 'wall', s0, s1);
   }
-  for (const it of doc.items) {   // other objects lined up the same way
+  if (!wallsOnly) for (const it of doc.items) {   // other objects lined up the same way
     if (it.id === skipId || isPerson(it.type)) continue;
     const [vx, vy] = itemAxes(it.rot), k = Math.abs(dot(vx, a)); if (k > .002 && k < .998) continue;
     const ca = dot(P(it.x, it.y), a), cb = dot(P(it.x, it.y), b), ka = halfAlong(a, vx, vy, it.w, it.h), kb = halfAlong(b, vx, vy, it.w, it.h);
@@ -1913,7 +2190,7 @@ function fitItem(raw, grid, w, h, rot, skipId, tol = fitTol()) {
   let q = grid;
   for (const [a, b, ea, eb] of [[ux, uy, w / 2, h / 2], [uy, ux, h / 2, w / 2]]) {
     const probe = add(q, mul(a, dot(sub(raw, q), a)));
-    const s = snapAxis(a, b, probe, ea, eb, skipId, tol);
+    const s = snapAxis(a, b, probe, ea, eb, skipId, tol, a === uy && h < 3);   // something only millimetres deep (a wall graphic) meets a wall flat, never lined up with something else's edge
     if (s) { q = add(probe, mul(a, s.shift)); hits.push({a, b, eb, s}); }
   }
   const guides = hits.map(({a, b, eb, s}) => {   // a line along the edges that now touch or line up
@@ -1988,9 +2265,7 @@ function hitOpening(o, p, tol) {
   let q = rotP(sub(p, fr.c), -fr.ang); if (o.hinge) q.x = -q.x; if (o.swing) q.y = -q.y;
   const h = fr.t / 2, W = o.width;
   if (Math.abs(q.x) <= W / 2 && Math.abs(q.y) <= h + tol * .5) return true;
-  if (o.type === 'door') return Math.abs(q.x + W / 2) < tol && q.y <= -h && q.y >= -h - W;
-  if (o.type === 'door2') return (Math.abs(q.x + W / 2) < tol || Math.abs(q.x - W / 2) < tol) && q.y <= -h && q.y >= -h - W / 2;
-  return false;
+  return leavesOf(o.type, W, h, opState(o)).some(l => segProj(q, l.h, leafTip(l)).d < tol);   // on a leaf, wherever it's turned to
 }
 function hitDim(m, p, tol) {
   const a = P(m.x1, m.y1), b = P(m.x2, m.y2), n = perp(norm(sub(b, a))), A = add(a, mul(n, m.off)), B = add(b, mul(n, m.off));
@@ -2017,11 +2292,11 @@ function pushHist(before) { hist.u.push(before); if (hist.u.length > 300) hist.u
 function change(fn, opts) { const b = ser(); fn(); if (ser() !== b) { pushHist(b); afterChange(opts); } }
 function afterChange({panel = true} = {}) {
   for (const id of [...sel]) if (!byId(id)) sel.delete(id);
+  syncDocGraphics();
   scheduleAutosave(); updateDirty(); updateUndo(); requestRender();
   if (panel) renderPanel();
   if (v3d) refresh3D();
 }
-function setDoc(d) { doc = d; afterChange(); }
 function undo() { if (drag) return; if (draft) { draft = null; } if (!hist.u.length) return; hist.r.push(ser()); doc = JSON.parse(hist.u.pop()); afterChange(); }
 function redo() { if (drag) return; if (!hist.r.length) return; hist.u.push(ser()); doc = JSON.parse(hist.r.pop()); afterChange(); }
 function updateUndo() { $('#bUndo').disabled = !hist.u.length; $('#bRedo').disabled = !hist.r.length; }
@@ -2066,7 +2341,9 @@ function duplicateSel() {
       }
       nids.push(c.id);
     }
-    for (const o of doc.openings.slice()) if (wmap.has(o.wallId)) { const c = {...o, id: nid('o'), wallId: wmap.get(o.wallId)}; doc.openings.push(c); nids.push(c.id); }
+    for (const o of doc.openings.slice()) if (wmap.has(o.wallId)) { const c = Object.assign(JSON.parse(JSON.stringify(o)), {id: nid('o'), wallId: wmap.get(o.wallId)}); doc.openings.push(c); nids.push(c.id); }
+    const made = new Set(wmap.values());   // a copied stretch of paint that ended at a wall copied with it ends at that wall's copy
+    for (const w of doc.walls) if (made.has(w.id) && w.sides) for (const s of SIDES) { const v = w.sides[s]; if (v && v.spans) for (const sp of v.spans) for (const k of ['fromW', 'toW']) if (wmap.has(sp[k])) sp[k] = wmap.get(sp[k]); }
   });
   setSel(nids);
 }
@@ -2253,6 +2530,7 @@ function ghostSVG(g) {
 }
 /* what a newly placed object of your own carries over from the menu */
 function placeExtras() {
+  if (placeType === 'graphic') return placeGraphic ? {gid: placeGraphic.id, name: placeGraphic.name} : {};
   if (placeType !== 'custom' || !placeCustom) return {};
   const d = placeCustom; return {cid: d.id, name: d.name, shape: d.shape, color: d.color, height: d.h, elev: d.elev};
 }
@@ -2612,6 +2890,8 @@ function placeAt(e, wp) {
       if (LIB[placeType].mount) it.mount = mountOf(placeType);
       if (LIB[placeType].chairs) it.chairs = chairsOf(placeType);
       if (placeType === 'decor') it.style = decorStyle(prefs.decorStyle);
+      if (placeType === 'napa') it.style = 'espresso';
+      if (placeType === 'projscreen') it.style = 'down';
       Object.assign(it, placeExtras());
       doc.items.push(it); id = it.id;
     }
@@ -2824,10 +3104,12 @@ function buildToolbar() {
   CAT_ORDER.forEach(ci => { const cn = CATS[ci];
     html += ci === 4 ? `<div class="sech ppl"><span>${cn}</span><span class="seg sm" role="radiogroup" aria-label="Style">${STYLES.map(([v, n]) => `<button type="button" role="radio" data-style="${v}" aria-checked="${st === v}">${n}</button>`).join('')}</span></div><div class="lib">`
       : `<div class="sech">${cn}</div><div class="lib">`;
-    for (const [key, L0] of Object.entries(LIB)) if (L0.cat === ci && !L0.user) html += `<button class="libb" data-place="${key}" aria-pressed="false" title="${L0.person ? `${L0.n} (${st})` : L0.chairs ? `${L0.full || L0.n} (${chairsOf(key) ? chairWords(key)[0].toLowerCase() : chairWords(key)[1].toLowerCase()})` : L0.mount ? `${L0.full || L0.n} (${mountOf(key) === 'stand' ? (key === 'pegboard' ? 'standing on the floor' : 'on a stand') : 'on the wall'})` : (L0.full || L0.n)}">${libThumb(key)}<span>${L0.n}</span></button>`;
+    for (const [key, L0] of Object.entries(LIB)) if (L0.cat === ci && !L0.user && !L0.gfx) html += `<button class="libb" data-place="${key}" aria-pressed="false" title="${L0.person ? `${L0.n} (${st})` : L0.chairs ? `${L0.full || L0.n} (${chairsOf(key) ? chairWords(key)[0].toLowerCase() : chairWords(key)[1].toLowerCase()})` : L0.mount ? `${L0.full || L0.n} (${mountOf(key) === 'stand' ? (key === 'pegboard' ? 'standing on the floor' : key === 'partsbin' ? 'on a bench' : 'on a stand') : 'on the wall'})` : (L0.full || L0.n)}">${libThumb(key)}<span>${L0.n}</span></button>`;
     if (ci === 6) {
       for (const d of customDefs) html += `<button class="libb" data-place="custom" data-cid="${esc(d.id)}" aria-pressed="false" title="${esc(d.name)}">${customThumb(d)}<span>${esc(d.name)}</span></button>`;
       html += `<button class="libb newobj" id="newObj" title="Make your own object: name, size, height and colour">${NEW_THUMB}<span>New object</span></button>`;
+      for (const g of gfxLib) if (!g.hidden) html += `<button class="libb" data-place="graphic" data-gid="${esc(g.id)}" aria-pressed="false" title="${esc(g.name)} (wall graphic)"><img class="gthumb" alt="" src="${esc(svgURL(g.svg))}"><span>${esc(g.name)}</span></button>`;
+      html += `<button class="libb newobj" id="newGfx" title="Put an SVG on a wall: a logo, artwork, a sign or a decal">${GFX_THUMB}<span>Add SVG</span></button>`;
     }
     html += '</div>';
   });
@@ -2838,16 +3120,19 @@ function buildToolbar() {
     if (v3d) close3D();
     if (libPressed(b)) { setTool('select'); return; }
     if (b.dataset.cid) { const d = customDefs.find(q => q.id === b.dataset.cid); if (!d) return; placeCustom = d; }
+    if (b.dataset.gid) { const g = gfxById(b.dataset.gid); if (!g) return; placeGraphic = g; }
     setTool('place', b.dataset.place);
   }));
+  $('#newGfx')?.addEventListener('click', () => { if (v3d) close3D(); chooseSVG(g => { placeGraphic = g; setTool('place', 'graphic'); }); });
   $('#newObj')?.addEventListener('click', async () => { if (v3d) close3D(); const d = await customDialog(); if (d) { placeCustom = d; setTool('place', 'custom'); } });
 }
 /* a library tile is lit while its object is being placed (for your own objects: that very one) */
-const libPressed = b => tool === 'place' && b.dataset.place === placeType && (!b.dataset.cid || (!!placeCustom && placeCustom.id === b.dataset.cid));
+const libPressed = b => tool === 'place' && b.dataset.place === placeType && (!b.dataset.cid || (!!placeCustom && placeCustom.id === b.dataset.cid)) && (!b.dataset.gid || (!!placeGraphic && placeGraphic.id === b.dataset.gid));
 function setPersonStyle(v) {   // Male / Female for the next person placed; keeps the current tool and the palette's scroll position
   prefs.personStyle = personStyle(v); savePrefs(); refreshLibrary();
 }
-const chairWords = t => t === 'desk' || t === 'ldesk' ? ['With a chair', 'No chair'] : ['With chairs', 'No chairs'];
+const isLDesk = t => t === 'ldesk' || t === 'grandder';
+const chairWords = t => t === 'desk' || isLDesk(t) ? ['With a chair', 'No chair'] : ['With chairs', 'No chairs'];
 function setChairsPref(t, on) {   // with or without chairs, for the next desk or table of this kind placed
   prefs.chairs = Object.assign({}, prefs.chairs, {[t]: !!on}); savePrefs(); refreshLibrary();
 }
@@ -2908,11 +3193,47 @@ function frontThumb(key) {
     + R(4, -4, 22, 32, 'sym', 4) + Pt('M26 12H48', 'symA') + Pt('M48 -10V34', 'symA') + C(48, -12, 3, 'symF') + C(48, 36, 3, 'symF');
   else if (key === 'floorlamp') b = R(-30, 49, 40, 6, 'symB', 3) + Pt('M-10 49V-28C-10 -70 26 -72 28 -52', 'symA') + C(-10, -28, 2.2, 'symF')
     + Pt('M25.3 -50.7L30.7 -53.3L45.9 -36.4L29.9 -28.4Z', 'symF') + Pt('M30.6 -29.9L44.6 -36.9', 'symT');
+  else if (key === 'ladder') {   // from the side: leaning against the wall, the shelves deeper further down
+    b = Pt('M-18 -68V56', 'symL') + Pt('M22 54L-12 -66', 'symA');
+    for (let i = 0; i < 5; i++) { const y = 42 - i * 24, x = 22 - (54 - y) * 34 / 120 + 3; b += R(-16, y - 3, x + 16, 3, 'symF', .8) + R(-16, y - 9, 2.4, 6, 'symF', .5); }
+    b += R(-12, 42, 3, 12, 'symF', .5);
+  }
+  else if (key === 'mastercraft') {   // a boltless rack seen from the front and a little to the side: angle posts, five boards on their beams
+    b = R(-32, -69, 3, 115, 'symF') + R(41, -69, 3, 115, 'symF');
+    for (const y of [-59, -31, -3, 25, 49]) b += Pt(`M-46 ${y}L30 ${y}L44 ${y - 10}L-32 ${y - 10}Z`, 'symB') + R(-46, y, 76, 3.2, 'symF', .3);
+    b += R(-46, -59, 3.6, 115, 'symF', .3) + R(26.4, -59, 3.6, 115, 'symF', .3);
+  }
+  else if (key === 'vevorbench') {   // the bench from the front, a little to the side: the wooden top, the black frame, legs that telescope, end rails, the power strip
+    b = R(-45, -27, 5, 74, 'symF', .5) + R(51, -27, 5, 74, 'symF', .5) + Pt('M-58 -20L48 -20L58 -28L-48 -28Z', 'symB') + R(-58, -20, 106, 6, 'sym', 1)
+      + Pt('M-52 -24H50M-48 -26H54', 'symT') + R(-55, -14, 100, 4, 'symF') + R(-55, -10, 5, 30, 'symF', .5) + R(40, -10, 5, 30, 'symF', .5)
+      + R(-54.3, 20, 3.6, 31, 'symF', .3) + R(40.7, 20, 3.6, 31, 'symF', .3) + Pt('M-50 15L-45 11M45 15L51 11', 'symA') + R(-57, 51, 9, 3, 'symF', 1) + R(38, 51, 9, 3, 'symF', 1)
+      + R(8, -13.4, 26, 2.8, 'symH', .6);
+    for (let y = 24; y < 49; y += 5) b += C(-52.5, y, .9, 'symB') + C(42.5, y, .9, 'symB');
+  }
+  else if (key === 'alex') {   // white drawers from the front: three shallow ones over a deep file drawer, each with a scooped grip in its top edge
+    b = Pt('M-28 -57L18 -57L30 -65L-16 -65Z', 'symB') + Pt('M18 -57L30 -65L30 47L18 55Z', 'symB') + R(-28, -57, 46, 112, 'sym', .5);
+    for (const [y0, y1] of [[-55, -41], [-40.4, -26.4], [-25.8, -11.8], [-11.2, 53.4]]) b += R(-26.4, y0, 42.8, y1 - y0, 'sym', .4) + Pt(`M-12 ${y0}C-11 ${y0 + 4} 1 ${y0 + 4} 2 ${y0}Z`, 'symF');
+  }
+  else if (key === 'vevorchest') {   // black: the top chest (lid, four drawers) on the rolling cabinet (a drawer over a door), a screwdriver rack on its left end, casters
+    b = R(-26, -66, 64, 10, 'symF', 1.5) + R(-25, -56, 62, 28, 'symF', .5) + R(-26, -28, 64, 76, 'symF', .8) + R(-35, -28, 10, 5, 'symF', .6) + Pt('M-33 -23V-8M-30 -23V-12M-27 -23V-6', 'symA');
+    for (const y of [-54, -47, -40, -33]) b += R(-22, y + 1, 56, 1.8, 'symH', .5);
+    b += R(-22, -23.5, 56, 2.2, 'symH', .5) + Pt('M-24 -16H36V45H-24Z', 'symT') + R(-21, 8, 2, 9, 'symH', .5);
+    for (const x of [-20, 32]) b += C(x, 52, 5.5, 'symF') + C(x, 52, 2, 'symH');
+  }
+  else if (key === 'partsbin') {   // ten rows of six clear drawers in the frame
+    b = R(-35, -50, 70, 98, 'symF', 2) + R(-33, -47, 66, 92, 'symH', 1.5);
+    for (let r = 0; r < 10; r++) for (let c = 0; c < 6; c++) { const x = -31 + c * 10.5, y = -45 + r * 9; b += R(x, y, 9, 7.4, 'sym', .6) + R(x + 3, y + 5.6, 3, 1.2, 'symF', .3); }
+  }
+  else if (key === 'projscreen') b = R(-56, -46, 112, 6, 'sym', 2.5) + R(-60, -47, 5, 8, 'symH', 1) + R(55, -47, 5, 8, 'symH', 1) + R(-49, -40, 98, 8, 'symF') + R(-49, -32, 98, 56, 'symF')
+    + R(-47, -32, 94, 53, 'sym') + R(-51, 24, 102, 3.5, 'symH', 1);
+  else if (key === 'markfrost') b = R(-18.5, 7, 37, 45, 'symF', 2.5) + Pt('M-14 16L-4 28L-9 40M6 12L12 24L4 34L10 48', 'symT') + R(-9, 1, 18, 7, 'symF', 1.5)
+    + Pt('M-6 1L-6 -3C-6 -6 -10 -8 -16 -10C-34 -16 -38 -46 -14 -56C-6 -59 6 -59 14 -56C38 -46 34 -16 16 -10C10 -8 6 -6 6 -3L6 1Z', 'symB')
+    + Pt('M0 -1V-44', 'symL') + Pt('M0 -44C9 -44 9 -36 0 -34C-9 -32 -9 -24 0 -22C9 -20 9 -12 0 -10', 'symA');
   else if (key === 'nespresso') b = R(-44, -52, 88, 104, 'symB', 12) + R(-40, -56, 80, 8, 'symH', 4) + R(-32, -6, 64, 50, 'sym', 6) + R(-6, -6, 12, 6, 'symF', 1.5)
     + R(-13, 16, 26, 26, 'symB', 3) + Pt('M13 22C21 22 21 36 13 36', 'symL') + R(-30, 42, 60, 6, 'symF', 3) + C(0, -60, 3, 'symH');
   return `<svg viewBox="-62 -70 124 128" preserveAspectRatio="xMidYMid meet"><g class="it">${b}</g></svg>`;
 }
-const FRONT_THUMBS = new Set(['h2c', 'm5', 'shelves', 'console', 'decor', 'minifridge', 'cooler', 'toolchest', 'shopcab', 'drillpress', 'vise', 'floorlamp', 'nespresso']);
+const FRONT_THUMBS = new Set(['h2c', 'm5', 'shelves', 'console', 'decor', 'minifridge', 'cooler', 'toolchest', 'shopcab', 'drillpress', 'vise', 'floorlamp', 'nespresso', 'ladder', 'mastercraft', 'vevorbench', 'alex', 'markfrost', 'vevorchest', 'partsbin', 'projscreen']);
 function libThumb(key) {
   const Lb = LIB[key];
   if (FRONT_THUMBS.has(key)) return frontThumb(key);
@@ -2944,7 +3265,7 @@ function setTool(t, pt = null) {
 }
 function renderToolOpts() {
   const el = $('#toolopts'); el.innerHTML = '';
-  const thick = () => { const i = lenInput(doc.wallThickness, v => { change(() => doc.wallThickness = v); renderToolOpts(); }, {min: 1}); return h('label', {}, 'Wall thickness', i); };
+  const thick = () => { const i = lenInput(doc.wallThickness, v => { change(() => doc.wallThickness = v); renderToolOpts(); }, WALL_T); return h('label', {}, 'Wall thickness', i); };
   const chk = (label, key) => { const c = h('input', {type: 'checkbox'}); c.checked = !!prefs[key]; c.addEventListener('change', () => { prefs[key] = c.checked; savePrefs(); }); return h('label', {}, c, label); };
   const drawSwitch = () => h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Draw'}, ...[['wall', 'Walls', 'Draw walls corner by corner (W)'], ['room', 'Room', 'Drag out a whole room (R)']].map(([t, n, tip]) =>
     h('button', {type: 'button', role: 'radio', 'aria-checked': String(tool === t), title: tip, onclick: () => { if (tool !== t) setTool(t); }}, n)));
@@ -2966,11 +3287,12 @@ function renderToolOpts() {
   if (tool === 'room' && draft?.type === 'poly') el.prepend(h('button', {class: 'go', onclick: finishPoly}, 'Close shape'), h('button', {onclick: () => { draft = null; updateHint(); requestRender(); }}, 'Cancel'));
   if (tool === 'dim' && draft) el.prepend(h('button', {onclick: () => { draft = null; updateHint(); requestRender(); }}, 'Cancel'));
   else if (tool === 'place' && placeType) {
-    el.append(h('span', {class: 'tname'}, placeType === 'custom' && placeCustom ? placeCustom.name : LIB[placeType].n));
+    el.append(h('span', {class: 'tname'}, placeType === 'custom' && placeCustom ? placeCustom.name : placeType === 'graphic' && placeGraphic ? placeGraphic.name : LIB[placeType].n));
+    if (placeType === 'graphic' && placeGraphic) el.append(h('button', {onclick: () => removeGfxFromMenu(placeGraphic), title: 'Take this graphic out of your menu; drawings that use it keep it'}, 'Remove from menu'));
     if (placeType === 'custom' && placeCustom) el.append(h('button', {onclick: () => editCustomDef(placeCustom.id), title: 'Change or remove this object in your menu'}, 'Edit…'));
     if (isPerson(placeType)) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Style'}, ...STYLES.map(([v, n]) =>
       h('button', {type: 'button', role: 'radio', 'aria-checked': String(personStyle(prefs.personStyle) === v), onclick: () => setPersonStyle(v)}, n))));
-    if (LIB[placeType].mount) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Mounting'}, ...MOUNTS.map(([v, n]) =>
+    if (LIB[placeType].mount) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Mounting'}, ...mountsFor(placeType).map(([v, n]) =>
       h('button', {type: 'button', role: 'radio', 'aria-checked': String(mountOf(placeType) === v), onclick: () => setMount(placeType, v)}, n))));
     if (LIB[placeType].chairs) el.append(h('span', {class: 'seg sm', role: 'radiogroup', 'aria-label': 'Chairs'}, ...chairWords(placeType).map((n, i) =>
       h('button', {type: 'button', role: 'radio', 'aria-checked': String(chairsOf(placeType) === !i), onclick: () => setChairsPref(placeType, !i)}, n))));
@@ -2991,7 +3313,7 @@ function updateHint() {
     case 'select':
       if (!sel.size) s = 'Click to select, drag on empty space to box-select. Click a wall’s length to change it. Scroll to zoom; hold Space or the middle button and drag to pan.';
       else if (one && one.id[0] === 'w') s = 'Drag to slide the wall; walls joined at its corners stretch to follow. Click its length (or press Enter) to type a new one. Delete removes it.';
-      else if (one && one.id[0] === 'o') s = 'Drag along the wall, or onto another wall. Drag the square ends to resize. F flips the swing, Shift+F the hinge side.';
+      else if (one && one.id[0] === 'o') s = 'Drag along the wall, or onto another wall. Drag the square ends to resize. F flips the swing, Shift+F the hinge side.' + (hasState(one) ? ' Set it open, half open or closed in the panel.' : '');
       else if (one && one.id[0] === 'i' && isPerson(byId(one.id)?.type)) s = 'Drag to move. Q and E turn them 90° (Shift for 15°), F mirrors, Ctrl+D duplicates. Set their height in the panel.';
       else if (one && one.id[0] === 'i') s = 'Drag to move; it snaps against walls and other objects (hold Alt or Option to move freely). Q and E rotate, F mirrors, drag the corner square to resize.';
       else if (one && one.id[0] === 'r') s = 'Click the name to rename the room. Drag the name to move it, or a corner square to reshape the room.';
@@ -3073,7 +3395,7 @@ function panelDoc(p) {
   const s1 = h('div', {class: 'psec'}, h('div', {class: 'ph'}, 'Drawing'),
     row('Name', textInput(doc.name, v => { doc.name = v.slice(0, 120) || 'Untitled plan'; $('#docName').value = doc.name; })),
     row('Units', unitSelect()),
-    row('Wall thickness', lenInput(doc.wallThickness, v => change(() => doc.wallThickness = v), {min: 1})),
+    row('Wall thickness', lenInput(doc.wallThickness, v => change(() => doc.wallThickness = v), WALL_T)),
     checkRow('Show wall lengths', doc.showLengths, v => change(() => doc.showLengths = v)),
     checkRow('Show room areas', doc.showAreas, v => change(() => doc.showAreas = v)));
   const s2 = h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'View'),
@@ -3135,9 +3457,9 @@ function finishPicker(cur, eff, onColor, onPattern) {
 function panelWall(p, w) {
   const Lw = wLen(w), deg = ((-Math.atan2(w.y2 - w.y1, w.x2 - w.x1) / D2R) % 360 + 360) % 360;
   p.append(h('div', {class: 'psec'}, h('div', {class: 'ph'}, 'Wall'),
-    row('Length', lenInput(Lw, v => change(() => setWallLength(w, v)), {min: 1})),
-    row('Thickness', lenInput(w.thickness, v => change(() => w.thickness = v), {min: 1})),
-    row('Angle', numInput(deg, v => change(() => { const nb = add(wA(w), mul(P(Math.cos(-v * D2R), Math.sin(-v * D2R)), Lw)); setRefs(refsAt(wB(w)), nb); }))),
+    row('Length', lenInput(Lw, v => change(() => setWallLength(w, v)), WALL_L)),
+    row('Thickness', lenInput(w.thickness, v => change(() => w.thickness = v), WALL_T)),
+    row('Angle', numInput(deg, v => change(() => { const nb = add(wA(w), mul(P(Math.cos(-v * D2R), Math.sin(-v * D2R)), Lw)); setRefs(refsAt(wB(w)), nb); clampOpenings(); }))),   // walls joined there change length: their doors and windows stay on them
     h('div', {class: 'btnrow'}, pbtn('Split in two', () => splitWall(w)), pbtn('Delete', deleteSel, 'danger'))));
   p.append(sidesSection(w));
   p.append(h('div', {class: 'psec tips'}, h('p', {}, 'Changing the length moves the wall’s right-hand end (the lower end of an upright wall). Walls joined there follow, and a rectangular room stays rectangular. You can also click the length on the plan.')));
@@ -3156,6 +3478,7 @@ function panelOpening(p, o) {
   p.append(h('div', {class: 'psec'}, h('div', {class: 'ph'}, LIB[o.type].n),
     row('Type', type),
     row('Width', lenInput(o.width, v => change(() => { o.width = Math.min(v, fr.L); clampOpenings(); }), {min: 10})),
+    hasState(o) ? h('div', {class: 'pblock'}, h('span', {}, 'Position'), segCtl(DOOR_STATES, opState(o), v => { if (v !== opState(o)) change(() => o.state = v); }, 'Position')) : null,
     ...heightRows,
     row('From wall start', lenInput(o.offset - o.width / 2, v => change(() => { o.offset = v + o.width / 2; clampOpenings(); }))),
     row('From wall end', lenInput(fr.L - o.offset - o.width / 2, v => change(() => { o.offset = fr.L - v - o.width / 2; clampOpenings(); }))),
@@ -3187,7 +3510,7 @@ function panelPerson(p, it) {
 /* switching a TV or whiteboard between the wall and a stand: its back stays where it is, the depth changes,
    and the width follows too unless it was set by hand */
 function setItemMount(it, v) {
-  const old = it.mount === 'stand' ? 'stand' : 'wall', [ow, oh] = mountSize(it.type, old), [nw, nh] = mountSize(it.type, v);
+  const old = it.mount === 'stand' ? 'stand' : 'wall', [ow] = mountSize(it.type, old), [nw, nh] = mountSize(it.type, v);
   if (Math.abs(it.w - ow) < .5) it.w = nw;
   const d = (nh - it.h) / 2, r = (it.rot || 0) * D2R; it.x += -Math.sin(r) * d; it.y += Math.cos(r) * d; it.h = nh; it.mount = v;
 }
@@ -3213,8 +3536,8 @@ function panelCustom(p, it) {
     row('Name', textInput(it.name || '', v => { it.name = v.trim().slice(0, 60) || 'Custom object'; })),
     h('div', {class: 'pblock'}, h('span', {}, 'Shape'), shape),
     h('div', {class: 'pblock'}, h('span', {}, 'Colour'), sw),
-    row('Width', lenInput(it.w, v => change(() => it.w = v), {min: 2})),
-    row('Depth', lenInput(it.h, v => change(() => it.h = v), {min: 2})),
+    row('Width', lenInput(it.w, v => change(() => it.w = v), OBJ_LIMITS.size)),
+    row('Depth', lenInput(it.h, v => change(() => it.h = v), OBJ_LIMITS.size)),
     ...heightRows(it),
     row('Rotation', numInput(it.rot || 0, v => change(() => it.rot = ((v % 360) + 360) % 360))),
     h('div', {class: 'btnrow'}, pbtn('Rotate 90°', () => rotateSel(90), '', 'E'), pbtn('Mirror', () => flipSel(false), '', 'F'), pbtn('Duplicate', duplicateSel, '', 'Ctrl+D'), pbtn('Delete', deleteSel, 'danger')));
@@ -3225,30 +3548,64 @@ function panelCustom(p, it) {
 function panelItem(p, it) {
   if (isPerson(it.type)) return panelPerson(p, it);
   if (it.type === 'custom') return panelCustom(p, it);
+  if (it.type === 'graphic') return panelGraphic(p, it);
   const isSt = it.type === 'stairs';
   const sec = h('div', {class: 'psec'}, h('div', {class: 'ph'}, LIB[it.type]?.full || LIB[it.type]?.n || 'Object'),
     row('Label', textInput(it.label || '', v => { it.label = v.slice(0, 60); }, {placeholder: 'Optional'})),
-    row('Width', lenInput(it.w, v => change(() => it.w = v), {min: 2})),
-    row(isSt ? 'Length' : 'Depth', lenInput(it.h, v => change(() => { it.h = v; if (isSt) it.steps = Math.max(2, Math.round(v / 25)); }), {min: 2})),
+    row('Width', lenInput(it.w, v => change(() => it.w = v), OBJ_LIMITS.size)),
+    row(isSt ? 'Length' : 'Depth', lenInput(it.h, v => change(() => { it.h = v; if (isSt) it.steps = Math.max(2, Math.round(v / 25)); }), OBJ_LIMITS.size)),
     ...heightRows(it),
     row('Rotation', numInput(it.rot || 0, v => change(() => it.rot = ((v % 360) + 360) % 360))));
   if (LIB[it.type]?.chairs) {
-    const on = hasChairs(it), r = tableRect(it.type, it.w, it.h, on), words = chairWords(it.type), what = it.type === 'desk' || it.type === 'ldesk' ? 'desk' : 'table';
+    const on = hasChairs(it), r = tableRect(it.type, it.w, it.h, on), words = chairWords(it.type), what = it.type === 'desk' || isLDesk(it.type) ? 'desk' : 'table';
     const other = on ? [r.x1 - r.x0, r.y1 - r.y0] : footprintFor(it.type, it.w, it.h);
-    sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, it.type === 'desk' || it.type === 'ldesk' ? 'Chair' : 'Chairs'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Chairs'}, ...['With', 'Without'].map((n, i) =>
+    sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, it.type === 'desk' || isLDesk(it.type) ? 'Chair' : 'Chairs'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Chairs'}, ...['With', 'Without'].map((n, i) =>
       h('button', {type: 'button', role: 'radio', title: words[i], 'aria-checked': String(on === !i), onclick: () => { if (on !== !i) change(() => setItemChairs(it, !i)); }}, n)))), sec.children[2]);
-    sec.insertBefore(h('div', {class: 'pnote cnote'}, it.type === 'ldesk' ? (on ? 'The chair sits in the corner of the L, so the size is the same with it or without.' : 'The size is the desk itself.')
+    sec.insertBefore(h('div', {class: 'pnote cnote'}, isLDesk(it.type) ? (on ? 'The chair sits in the corner of the L, so the size is the same with it or without.' : 'The size is the desk itself.')
       : on ? `The size includes the ${what === 'desk' ? 'chair' : 'chairs'}. The ${what} itself: ${fmtLen(other[0])} × ${fmtLen(other[1])}`
       : `The size is the ${what} itself. With ${what === 'desk' ? 'its chair' : 'chairs'} it takes up ${fmtLen(other[0])} × ${fmtLen(other[1])}`), sec.children[5]);
   }
+  if (it.type === 'napa') {
+    const k = napaSizeOf(it), imp = isImp(doc.units);
+    sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Size'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Size'}, ...NAPA_SIZES.map(([n, m, i], j) =>
+      h('button', {type: 'button', role: 'radio', title: `The table: ${imp ? `${i[0]} × ${i[1]} in` : `${fmtLen(m[0])} × ${fmtLen(m[1])}`}`, 'aria-checked': String(k === j),
+        onclick: () => { if (k !== j) change(() => setNapaSize(it, imp ? i.map(v => v * IN) : m.slice())); }}, n)))), sec.children[3]);
+    const fin = h('select', {'aria-label': 'Finish'}); NAPA_FINS.forEach(([v, n]) => fin.append(h('option', {value: v}, n))); fin.value = napaFin(it.style);
+    fin.addEventListener('change', () => { if (napaFin(fin.value) !== napaFin(it.style)) change(() => { it.style = napaFin(fin.value); }); });
+    sec.insertBefore(row('Finish', fin), sec.children[4]);
+  }
+  if (it.type === 'projscreen') sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Screen'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Screen'}, ...[['down', 'Down'], ['up', 'Up']].map(([v, n]) =>
+    h('button', {type: 'button', role: 'radio', 'aria-checked': String(screenPos(it.style) === v), onclick: () => { if (screenPos(it.style) !== v) change(() => { it.style = v; }); }}, n)))), sec.children[2]);
   if (it.type === 'decor') sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Style'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Style'}, ...DECOR_STYLES.map(([v, n]) =>
     h('button', {type: 'button', role: 'radio', 'aria-checked': String(decorStyle(it.style) === v), onclick: () => { if (decorStyle(it.style) !== v) change(() => { it.style = v; it.height = null; }); }}, n)))), sec.children[2]);
-  if (LIB[it.type]?.mount) sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Mounting'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Mounting'}, ...MOUNTS.map(([v, n]) =>
+  if (LIB[it.type]?.mount) sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Mounting'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Mounting'}, ...mountsFor(it.type).map(([v, n]) =>
     h('button', {type: 'button', role: 'radio', 'aria-checked': String((it.mount || 'wall') === v), onclick: () => { if ((it.mount || 'wall') !== v) change(() => setItemMount(it, v)); }}, n)))), sec.children[2]);
   if (isSt) sec.append(row('Steps', numInput(it.steps || 12, v => change(() => it.steps = clamp(Math.round(v), 2, 60)))));
   sec.append(h('div', {class: 'btnrow'}, pbtn('Rotate 90°', () => rotateSel(90), '', 'E'), pbtn('Mirror', () => flipSel(false), '', 'F'), pbtn('Duplicate', duplicateSel, '', 'Ctrl+D'), pbtn('Delete', deleteSel, 'danger')));
   p.append(sec);
   if (isSt) p.append(h('div', {class: 'psec tips'}, h('p', {}, 'The arrow points up the stairs. Rotate to change direction.')));
+}
+function panelGraphic(p, it) {   // a wall graphic: the picture, its size (it keeps its proportions), height off the floor, how far it stands off the wall
+  const g = gfxById(it.gid), asp = gfxAspect(it);
+  const sec = h('div', {class: 'psec'}, h('div', {class: 'ph'}, 'Wall graphic'),
+    g ? h('div', {class: 'gprev'}, h('img', {alt: it.name || 'Wall graphic', src: svgURL(g.svg)}))
+      : h('p', {class: 'pnote gmiss'}, 'Its picture isn’t in this browser, so it shows as a plain shape. Choose the SVG again with Replace SVG, or import the drawing file it came in.'),
+    row('Name', textInput(it.name || '', v => { it.name = v.trim().slice(0, 60) || 'Wall graphic'; }, {placeholder: 'Wall graphic'})),
+    row('Width', lenInput(it.w, v => change(() => it.w = v), {min: 1, max: Math.min(1000, 1000 / asp)})),   // neither side over 10 m
+    row('Height', lenInput(it.w * asp, v => change(() => it.w = v / asp), {min: 1, max: Math.min(1000, 1000 * asp)})),
+    h('div', {class: 'pnote'}, 'It keeps its proportions.'),
+    row('Off the floor', lenInput(objE(it), v => change(() => it.elev = v), OBJ_LIMITS.elev)),
+    h('div', {class: 'pnote'}, Number.isFinite(it.elev) ? h('button', {class: 'plink', onclick: () => change(() => delete it.elev)}, 'Centre it at eye level') : 'To the bottom of the graphic; its middle is at eye level.'),
+    row('Off the wall', smallInput(it.h, v => change(() => { const d = (v - it.h) / 2, r = (it.rot || 0) * D2R; it.x += -Math.sin(r) * d; it.y += Math.cos(r) * d; it.h = v; }), {min: .1, max: 30})),   // its back stays on the wall
+    h('div', {class: 'pnote'}, 'A print or decal sits a few millimetres off the wall; a mounted sign can stand further out.'),
+    row('Rotation', numInput(it.rot || 0, v => change(() => it.rot = ((v % 360) + 360) % 360))),
+    h('div', {class: 'btnrow'}, pbtn('Replace SVG…', () => chooseSVG(ng => { change(() => { it.gid = ng.id; it.name = ng.name; }); })), pbtn('Mirror', () => flipSel(false), '', 'F'), pbtn('Duplicate', duplicateSel, '', 'Ctrl+D'), pbtn('Delete', deleteSel, 'danger')));
+  p.append(sec);
+  p.append(h('div', {class: 'psec tips'}, h('p', {}, 'It hangs flat on the wall it’s against, facing into the room; see-through parts of the SVG let the wall show. Turn it with Rotation if it faces the wall.')));
+}
+function removeGfxFromMenu(g) {   // out of the menu; kept in this browser for drawings that use it, and back if you add the same SVG again
+  g.hidden = true; saveGfxLib(); placeGraphic = null; setTool('select'); refreshLibrary();
+  toast(`Removed “${g.name}” from your menu. Drawings that use it keep it.`);
 }
 function panelRoom(p, r) {
   const area = Math.abs(polyArea(r.pts));
@@ -3282,7 +3639,7 @@ function panelMulti(p, ids) {
   const doors = ops.filter(o => o.type !== 'window'), wins = ops.filter(o => o.type === 'window');
   const multiLen = (vals, onSet, lim) => { const i = lenInput(vals[0], onSet, lim); if (vals.some(v => Math.abs(v - vals[0]) > .01)) { i.value = ''; i.placeholder = 'Mixed'; } return i; };
   const fields = h('div', {style: 'margin-top:8px'});
-  if (walls.length) fields.append(row('Wall thickness', multiLen(walls.map(w => w.thickness), v => change(() => walls.forEach(w => w.thickness = v)), {min: 1})));
+  if (walls.length) fields.append(row('Wall thickness', multiLen(walls.map(w => w.thickness), v => change(() => walls.forEach(w => w.thickness = v)), WALL_T)));
   if (walls.length) fields.append(h('button', {class: 'pbtn fadd', style: 'margin-top:10px', onclick: () => setTool('paint')}, 'Paint walls… (P)'));
   if (rooms.length) fields.append(row('Ceiling height', multiLen(rooms.map(roomCeiling), v => change(() => rooms.forEach(r => r.ceiling = v)), HEIGHT_LIMITS.ceiling)));
   if (doors.length) fields.append(row('Door height', multiLen(doors.map(opHeight), v => change(() => doors.forEach(o => o.height = v)), HEIGHT_LIMITS.door)));
@@ -3430,8 +3787,9 @@ async function pngDialog(d, {back = null} = {}) {
 const FILE_EXT = '.floorplan';
 function exportDrawingFile(d) {
   if (isEmptyDoc(d)) { toast('Nothing to export yet. Draw something first.'); return; }
-  const data = {format: 'floorplanner', kind: 'drawing', version: 1, exportedAt: new Date().toISOString(), drawing: d}, pics = finishImagesFor([d]);
+  const data = {format: 'floorplanner', kind: 'drawing', version: 1, exportedAt: new Date().toISOString(), drawing: d}, pics = finishImagesFor([d]), gfx = graphicImagesFor([d]);
   if (pics) data.finishImages = pics;   // pictures of your own wallpaper used in it
+  if (gfx) data.graphicImages = gfx;   // and of its wall graphics
   const name = safeName(d.name) + FILE_EXT;
   saveFile(new Blob([JSON.stringify(data)], {type: 'application/json'}), name).then(r => { if (r !== 'cancelled') toast(`Exported ${name}`); });
 }
@@ -3440,8 +3798,8 @@ function exportAllFile() {
   for (const e of readIndex()) { const raw = lsGet(LS.doc(e.id)); if (!raw) continue; try { drawings.push(JSON.parse(raw)); } catch (err) {} }
   if (!drawings.length) { toast('There are no saved drawings yet. Save a drawing first.'); return; }
   const day = new Date().toISOString().slice(0, 10);
-  const pics = finishImagesFor(drawings);
-  saveFile(new Blob([JSON.stringify(Object.assign({format: 'floorplanner', kind: 'collection', version: 1, exportedAt: new Date().toISOString(), drawings}, pics ? {finishImages: pics} : {}))], {type: 'application/json'}), `Floor plans ${day}${FILE_EXT}`)
+  const pics = finishImagesFor(drawings), gfx = graphicImagesFor(drawings);
+  saveFile(new Blob([JSON.stringify(Object.assign({format: 'floorplanner', kind: 'collection', version: 1, exportedAt: new Date().toISOString(), drawings}, pics ? {finishImages: pics} : {}, gfx ? {graphicImages: gfx} : {}))], {type: 'application/json'}), `Floor plans ${day}${FILE_EXT}`)
     .then(r => { if (r !== 'cancelled') toast(`Exported ${drawings.length} drawing${drawings.length === 1 ? '' : 's'} in one file`); });
 }
 function drawingsFromJSON(data) {
@@ -3460,7 +3818,7 @@ function uniqueName(name) {
 }
 async function importFiles(files) {
   files = [...(files || [])]; if (!files.length) return;
-  const added = [], bad = []; let fins = 0;
+  const added = [], bad = []; let fins = 0, full = false;
   for (const file of files) {
     let docs = [], data = null;
     try { data = JSON.parse(await file.text()); docs = drawingsFromJSON(data); } catch (err) { docs = []; }
@@ -3468,12 +3826,16 @@ async function importFiles(files) {
     if (!docs.length) { bad.push(file.name); continue; }
     const pics = data && data.finishImages && typeof data.finishImages === 'object' ? data.finishImages : {};
     for (const raw of docs) if (raw && raw.finishes && typeof raw.finishes === 'object') fins += mergeFinishes([], Object.entries(raw.finishes).map(([id, v]) => Object.assign({}, v, {id, img: pics[id]})));
+    if (data && data.graphicImages && mergeGraphics(data.graphicImages)) refreshLibrary();   // the pictures of its wall graphics join yours
     for (const raw of docs) {
-      const d = normalizeDoc(raw); d.name = uniqueName(d.name); const id = newId();
-      if (!storeDoc(id, d)) { bad.push(file.name); break; }
+      let d; try { d = normalizeDoc(raw); } catch (e) { bad.push(file.name); continue; }
+      d.name = uniqueName(d.name); const id = newId();
+      if (!storeDoc(id, d)) { full = true; break; }   // storeDoc has said the browser's storage is full
       added.push({id, name: d.name});
     }
+    if (full) break;
   }
+  if (full && !added.length) return;
   if (!added.length && !bad.length) { renderPanel(); toast(fins ? `Added ${fins} finish${fins === 1 ? '' : 'es'} to yours.` : 'You already have everything in that file.'); return; }
   if (bad.length && !added.length) { toast(bad.length === 1 ? `“${bad[0]}” is not a Floor Planner drawing file.` : 'None of those files are Floor Planner drawing files.'); return; }
   closeModal(null);
@@ -3482,18 +3844,21 @@ async function importFiles(files) {
     if (await guardDirty()) { openSaved(a.id); toast(`Imported “${a.name}” and added it to your drawings`); }
     else toast(`“${a.name}” was added to your drawings. Open it from Open.`);
   } else {
-    toast(`Imported ${added.length} drawings${bad.length ? `; skipped ${bad.length} file${bad.length === 1 ? '' : 's'} that weren’t drawings` : ''}`);
+    toast(`Imported ${added.length} drawings${full ? '; then the browser’s storage was full, so the rest weren’t added' : bad.length ? `; skipped ${bad.length} file${bad.length === 1 ? '' : 's'} that weren’t drawings` : ''}`);
     openDialog();
   }
 }
 function chooseImport() {
   const fi = $('#fileIn');
-  if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) fi.removeAttribute('accept');
+  if (isIOS()) fi.removeAttribute('accept');
   fi.click();
 }
 
 /* ================= saved drawings ================= */
-const readIndex = () => { try { const a = JSON.parse(lsGet(LS.index) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const readIndex = () => {
+  let a; try { a = JSON.parse(lsGet(LS.index) || '[]'); } catch (e) { return []; }
+  return Array.isArray(a) ? a.filter(e => e && typeof e.id === 'string').map(e => typeof e.name === 'string' ? e : Object.assign({}, e, {name: 'Untitled plan'})) : [];
+};
 const writeIndex = idx => lsSet(LS.index, JSON.stringify(idx));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function storeDoc(id, d) {
@@ -3513,10 +3878,11 @@ async function save(asNew = false) {
   const clash = readIndex().find(e => e.id !== id && e.name.trim().toLowerCase() === name.toLowerCase());
   if (clash) {
     const ok = await confirmDlg('Replace drawing?', `A drawing named “${name}” already exists. Saving will replace it.`, 'Replace', true);
-    if (!ok) return; try { localStorage.removeItem(LS.doc(clash.id)); } catch (e) {} writeIndex(readIndex().filter(e => e.id !== clash.id));
+    if (!ok) return;
   }
   doc.name = name;
   if (!storeDoc(id, doc)) return;
+  if (clash) { try { localStorage.removeItem(LS.doc(clash.id)); } catch (e) {} writeIndex(readIndex().filter(e => e.id !== clash.id)); }   // replaced only once this one is safely stored
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   current.id = id; current.saved = ser(); autosave(); updateDirty(); renderPanel(); toast(`Saved “${name}”`);
 }
@@ -3525,7 +3891,7 @@ async function guardDirty() {
   return confirmDlg('Discard unsaved changes?', `“${doc.name}” has changes that are not saved. Continue without saving them?`, 'Discard changes', true);
 }
 function loadDoc(d, id = null) {
-  doc = normalizeDoc(d); current.id = id; current.saved = id ? ser() : (isEmptyDoc(doc) ? ser() : '');
+  doc = syncDocGraphics(normalizeDoc(d)); current.id = id; current.saved = id ? ser() : (isEmptyDoc(doc) ? ser() : '');
   hist.u = []; hist.r = []; sel.clear(); draft = null; setTool(isEmptyDoc(doc) ? 'wall' : 'select');
   $('#units').value = doc.units; afterChange(); fit();
 }
@@ -3581,10 +3947,11 @@ function openDialog() {
     buttons: [{label: 'Close', value: null}]});
 }
 function renameSaved(id, name) {
-  const raw = lsGet(LS.doc(id)); if (!raw) return; const d = JSON.parse(raw); d.name = name; storeDoc(id, d);
+  const d = savedDoc(id); if (!d) { toast('That drawing is damaged and could not be renamed.'); return; }
+  d.name = name; storeDoc(id, d);
   if (id === current.id) { const wasDirty = isDirty(); doc.name = name; if (!wasDirty) current.saved = ser(); updateDirty(); renderPanel(); }
 }
-function duplicateSaved(id) { const raw = lsGet(LS.doc(id)); if (!raw) return; const d = JSON.parse(raw); d.name = uniqueName(d.name + ' copy'); storeDoc(newId(), d); }
+function duplicateSaved(id) { const d = savedDoc(id); if (!d) { toast('That drawing is damaged and could not be copied.'); return; } d.name = uniqueName(d.name + ' copy'); storeDoc(newId(), d); }
 function deleteSaved(id) {
   try { localStorage.removeItem(LS.doc(id)); } catch (e) {}
   writeIndex(readIndex().filter(e => e.id !== id));
@@ -3725,7 +4092,6 @@ function sideNames(w) {   // the two faces of a wall at its middle
   const m = wLen(w) / 2, gL = pieceAt(faceSegs(w, 'L'), m), gR = pieceAt(faceSegs(w, 'R'), m), L = segName(w, 'L', gL, [gR]), R = segName(w, 'R', gR, [gL]);
   return L === R ? {L: planSide(perp(wU(w))), R: planSide(mul(perp(wU(w)), -1))} : {L, R};
 }
-const sideLabel = (w, s) => withSide(sideNames(w)[s]);
 function syncDocFinishes() {   // the drawing keeps a copy of each of your own finishes that it uses (pictures stay in the browser and in exported files)
   const keep = {};
   for (const id of new Set(sidePanels(doc).filter(isMineId))) {
@@ -3736,10 +4102,10 @@ function syncDocFinishes() {   // the drawing keeps a copy of each of your own f
 function coverQty(fin, area) {
   if (area < 1) return 'Nothing is covered yet.';
   const n = Math.ceil(area * 1.1 / (fin.cover || fin.w * fin.h)), per = fin.per || 1, packs = Math.ceil(n / per);
-  const unit = fin.type === 'image' ? ['roll', 'rolls'] : fin.type === 'subway' ? ['sheet', 'sheets'] : ['panel', 'panels'];
+  const unit = fin.type === 'image' ? ['roll', 'rolls'] : TILE_T.has(fin.type) ? (fin.w * fin.h < 300 ? ['tile', 'tiles'] : ['sheet', 'sheets']) : ['panel', 'panels'];   // single tiles, or sheets of them
   let s = `${fmtArea(area)}. With 10% extra for cutting, that’s ${n} ${unit[n === 1 ? 0 : 1]}`;
   if (per > 1) s += `, or ${packs} pack${packs === 1 ? '' : 's'} of ${per}`;
-  if (fin.price) s += `, about $${Math.round(packs * fin.price).toLocaleString('en-CA')}${fin.builtin ? ` at the price on ${PANEL_DATE}` : ''}`;
+  if (fin.price) s += `, about $${Math.round(packs * fin.price).toLocaleString('en-CA')}${fin.builtin ? ` at the price on ${fin.date || PANEL_DATE}` : ''}`;
   return s + '.';
 }
 const segCtl = (opts, cur, on, label) => {
@@ -3751,9 +4117,13 @@ const segCtl = (opts, cur, on, label) => {
 /* the brush: what the Paint tool puts on a wall. prefs.brush is the kind ('paint', 'panel' or 'erase');
  * prefs.paint and prefs.panel remember the last paint and the last panel, so switching between them keeps both */
 const PAINT0 = {color: '#d3cbbf', pattern: 'plain'};
+/* what Remove takes off: the top layer (a panel or wallpaper, else the paint), panels and wallpaper only, patterns only (the colour
+ * stays, plain), or everything (back to a bare wall, or a door back to wood) */
+const ERASE_WHAT = [['top', 'Top layer', 'Takes off a panel or wallpaper, or the paint where there’s none'], ['panel', 'Panel or wallpaper', 'Takes off panels and wallpaper, and leaves the paint'],
+  ['pattern', 'Pattern', 'Takes off patterns: the paint stays, plain'], ['all', 'Everything', 'Takes off paint, pattern and panel: back to a bare wall (a door back to wood)']];
 function brush() {
   const k = prefs.brush, pa = prefs.paint || {}, pn = prefs.panel || {};
-  if (k === 'erase') return {kind: 'erase'};
+  if (k === 'erase') return {kind: 'erase', what: ERASE_WHAT.some(e => e[0] === prefs.erase) ? prefs.erase : 'top'};
   if (k === 'panel' && typeof pn.id === 'string' && finishById(pn.id)) return {kind: 'panel', id: pn.id, height: pn.height > 0 ? Math.min(pn.height, 2000) : 0};
   return {kind: 'paint', color: hexOk(pa.color) ? pa.color.toLowerCase() : PAINT0.color, pattern: patOk(pa.pattern) ? pa.pattern : PAINT0.pattern};
 }
@@ -3761,14 +4131,16 @@ function setBrush(kind, part) {
   prefs.brush = kind;
   if (kind === 'paint' && part) { const pa = Object.assign({}, PAINT0, prefs.paint || {}, part); prefs.paint = {color: pa.color, pattern: pa.pattern}; }
   if (kind === 'panel' && part) prefs.panel = Object.assign({}, prefs.panel || {}, part);
+  if (kind === 'erase' && part && ERASE_WHAT.some(e => e[0] === part.what)) prefs.erase = part.what;
   savePrefs(); optsSig = ''; pickArmed = false;
   if (tool !== 'paint') setTool('paint'); else { renderPanel(); updateHint(); requestRender(); }
 }
+const eraseVerb = (b, what) => ({top: `take the panel or paint off ${what}`, panel: `take the panel or wallpaper off ${what}`, pattern: `take the pattern off ${what}`, all: `take everything off ${what}`})[b.what || 'top'];
 const colorName = hex => { const c = WALL_COLORS.find(q => q[0] === hex); if (c) return c[1]; const m = finLib.colors.find(q => q.hex === hex); return m ? [m.brand, m.name].filter(Boolean).join(' ') : hex; };
 const patName = p => (WALL_PATTERNS.find(q => q[0] === p) || ['', p])[1];
 const paintName = (c, p) => colorName(c) + (p && p !== 'plain' ? ', ' + patName(p).toLowerCase() : '');
 function brushName(b) {
-  if (b.kind === 'erase') return 'Remove';
+  if (b.kind === 'erase') return b.what && b.what !== 'top' ? 'Remove: ' + ERASE_WHAT.find(e => e[0] === b.what)[1].toLowerCase() : 'Remove';
   if (b.kind === 'panel') { const f = finishById(b.id); return f ? finTitle(f) : 'Panel'; }
   return paintName(b.color, b.pattern);
 }
@@ -3837,9 +4209,12 @@ function doorAt(p, tol = 8 / view.s) {
     if (!canFinish(o)) continue;
     const fr = opFrame(o); if (!fr) continue;
     const q = rotP(sub(p, fr.c), -fr.ang); if (o.hinge) q.x = -q.x; if (o.swing) q.y = -q.y;
-    const hh = fr.t / 2, W = o.width, r = o.type === 'door' ? W : W / 2;
+    const hh = fr.t / 2, W = o.width, st = opState(o), lim = OPEN_DEG[st] * Math.PI / 180;
     if (Math.abs(q.x) <= W / 2 && Math.abs(q.y) <= hh + tol * .5) return o;
-    if (q.y < -hh && (o.type === 'door' ? [-W / 2] : [-W / 2, W / 2]).some(x => Math.hypot(q.x - x, q.y + hh) <= r + tol * .5 && (x < 0 ? q.x >= x - tol * .5 : q.x <= x + tol * .5))) return o;
+    if (q.y < -hh && leavesOf(o.type, W, hh, st).some(l => {   // the floor a leaf has swept as far as it's open, or the leaf itself
+      const v = sub(q, l.h); if (Math.hypot(v.x, v.y) > l.L + tol * .5) return false;
+      return Math.atan2(-v.y, l.dir * v.x) <= lim || segProj(q, l.h, leafTip(l)).d <= tol * .5;
+    })) return o;
   }
   return null;
 }
@@ -3857,11 +4232,13 @@ function paintTargetAt(p, tol, wallOnly) {
   const list = roomSides(r); return list.length ? {kind: 'room', room: r, list} : null;
 }
 const targetList = (tg, both) => tg.kind === 'wall' && both ? [tg.list[0], tg.other] : tg.list;
-function applyBrushToDoor(o, b) {   // Remove takes off the top layer: the panel, else the paint
-  const f = Object.assign({}, o.finish || {});
+function applyBrushToDoor(o, b) {   // Remove: see ERASE_WHAT
+  const f = Object.assign({}, o.finish || {}), what = b.what || 'top';
   if (b.kind === 'paint') { f.color = b.color; f.pattern = b.pattern; }
   else if (b.kind === 'panel') f.panel = b.id;
-  else if (f.panel) delete f.panel;
+  else if (what === 'all') { delete o.finish; return; }
+  else if (what === 'panel' || (what === 'top' && f.panel)) delete f.panel;
+  else if (what === 'pattern') { if (f.pattern && f.pattern !== 'plain') f.pattern = 'plain'; }
   else { delete f.color; delete f.pattern; }
   const c = cleanDoorFin(f, () => true); if (c) o.finish = c; else delete o.finish;
 }
@@ -3870,8 +4247,14 @@ function applyBrushTo(w, side, b, rng = null) {   // on a stretch of a side (all
     o = o || {};
     if (b.kind === 'paint') { o.color = b.color; o.pattern = b.pattern; }
     else if (b.kind === 'panel') { o.panel = b.id; if (b.height > 0) o.height = b.height; else delete o.height; }
-    else if (o.panel) { delete o.panel; delete o.height; }   // Remove takes off the top layer: the panel, else the paint
-    else { delete o.color; delete o.pattern; }
+    else {   // Remove: see ERASE_WHAT
+      const what = b.what || 'top';
+      if (what === 'all') return null;
+      if (what === 'panel' || (what === 'top' && o.panel)) { delete o.panel; delete o.height; }
+      else if (what === 'pattern') { if ((o.pattern || doc.wallPattern || 'plain') !== 'plain') o.pattern = 'plain'; }   // plain, over the drawing's own pattern too
+      else { delete o.color; delete o.pattern; }
+      return Object.keys(o).length ? o : null;
+    }
     return o;
   });
 }
@@ -3925,10 +4308,10 @@ function paintOverlay(o, jm) {
   const fill = b.kind === 'paint' ? b.color : b.kind === 'panel' ? finPlanColor(finishById(b.id)) : '#ffffff';
   const label = text => `<text class="plabel" x="${f(lx)}" y="${f(ly)}" font-size="${f(px(12.5))}" stroke-width="${f(px(3.6))}">${esc(text)}</text>`;
   if (tg.kind === 'door') {   // the door's opening and the floor its leaves sweep, and the leaves
-    const fr = opFrame(tg.o), W = tg.o.width, hh = fr.t / 2, x0 = -W / 2, x1 = W / 2, r = W / 2;
-    const area = tg.o.type === 'door' ? `M${f(x0)} ${f(hh)}V${f(-hh - W)}A${f(W)} ${f(W)} 0 0 1 ${f(x1)} ${f(-hh)}V${f(hh)}Z`
-      : `M${f(x0)} ${f(hh)}V${f(-hh - r)}A${f(r)} ${f(r)} 0 0 1 0 ${f(-hh)}A${f(r)} ${f(r)} 0 0 1 ${f(x1)} ${f(-hh - r)}V${f(hh)}Z`;
-    const leaf = tg.o.type === 'door' ? `M${f(x0)} ${f(-hh)}V${f(-hh - W)}` : `M${f(x0)} ${f(-hh)}V${f(-hh - r)}M${f(x1)} ${f(-hh)}V${f(-hh - r)}`;
+    const fr = opFrame(tg.o), W = tg.o.width, hh = fr.t / 2, x0 = -W / 2, x1 = W / 2, r = W / 2, lv = leavesOf(tg.o.type, W, hh, opState(tg.o)), tp = lv.map(leafTip), P2 = p => `${f(p.x)} ${f(p.y)}`;
+    const area = tg.o.type === 'door' ? `M${f(x0)} ${f(hh)}V${f(-hh)}L${P2(tp[0])}A${f(W)} ${f(W)} 0 0 1 ${f(x1)} ${f(-hh)}V${f(hh)}Z`
+      : `M${f(x0)} ${f(hh)}V${f(-hh)}L${P2(tp[0])}A${f(r)} ${f(r)} 0 0 1 0 ${f(-hh)}A${f(r)} ${f(r)} 0 0 1 ${P2(tp[1])}L${f(x1)} ${f(-hh)}V${f(hh)}Z`;
+    const leaf = lv.map((l, i) => `M${P2(l.h)}L${P2(tp[i])}`).join('');
     return `<g transform="translate(${f(fr.c.x)} ${f(fr.c.y)}) rotate(${f(fr.ang)}) scale(${tg.o.hinge ? -1 : 1} ${tg.o.swing ? -1 : 1})"><path class="pdoor${er}" style="fill:${fill}" d="${area}"/><path class="pface${er}" d="${leaf}"/></g>`
       + label(tg.label[0].toUpperCase() + tg.label.slice(1));
   }
@@ -3948,7 +4331,7 @@ function paintHint() {
   const tap = tapWord(), b = brush(), name = brushName(b);
   if (pickArmed) return `${tap} a wall or a door to pick up its paint or panel.`;
   const tg = cur.inside ? paintTargetAt(cur.wp) : null, cols = paintBy() === 'column';
-  const verb = what => b.kind === 'erase' ? `take the panel or paint off ${what}` : b.kind === 'panel' ? `put ${name} on ${what}` : `paint ${what} ${name}`;
+  const verb = what => b.kind === 'erase' ? eraseVerb(b, what) : b.kind === 'panel' ? `put ${name} on ${what}` : `paint ${what} ${name}`;
   if (tg && tg.kind === 'door') return `${tap} to ${verb('the ' + tg.label)}.` + (tap === 'Tap' ? '' : ` Alt-click picks up its finish.`);
   if (tg && tg.kind === 'wall') return `${tap} to ${verb(tgWords(tg.list[0]))}.` + (tap === 'Tap' ? ` Drag along walls to do several${cols ? ' columns' : ''}.` : ` Shift+${tap.toLowerCase()} does both sides; drag along walls to do several${cols ? ' columns' : ''}.`);
   if (tg && tg.kind === 'room') return `${tap} to ${verb(`the walls of ${tg.room.name}`)} (${tg.list.length} wall side${tg.list.length === 1 ? '' : 's'}).`;
@@ -3980,14 +4363,19 @@ function targetQuads3D(list) {   // the wall faces a target covers, as quads in 
   }
   return out;
 }
-/* the faces of a door's leaves in 3D as the 3D view builds them (open, square to the wall), a little in front of each */
+/* the faces of a door's leaves in 3D as the 3D view builds them (turned as far as the door is open), a little in front of each */
+const leafLen3D = (W, st) => st === 'open' ? W * .97 : W - .6;   // a leaf in 3D: a little short of the opening when open, filling it (less a gap) when not
 function doorQuads3D(o) {
   const fr = opFrame(o); if (!fr) return [];
   const Lw = fr.L, s0 = clamp(o.offset - o.width / 2, 0, Lw), s1 = clamp(o.offset + o.width / 2, 0, Lw), W = s1 - s0; if (W < .5) return [];
   const c = add(fr.a, mul(fr.u, (s0 + s1) / 2)), t = fr.t / 2, top = clamp(opSill(o) + opHeight(o), 10, heightOver(wallProfile(fr.w, Lw), s0, s1));
   const fx = o.hinge ? -1 : 1, fy = o.swing ? -1 : 1, at = (x, y, z) => { const q = add(c, add(mul(fr.u, x * fx), mul(fr.n, y * fy))); return [q.x, z, q.y]; };
-  const leaves = o.type === 'door' ? [[-W / 2, -W / 2 + 4, W * .97]] : [[-W / 2, -W / 2 + 4, W / 2 * .97], [W / 2 - 4, W / 2, W / 2 * .97]], out = [];
-  for (const [xa, xb, L] of leaves) for (const x of [xa - 2, xb + 2]) out.push([at(x, -t, 1), at(x, -t - L, 1), at(x, -t - L, top - 1), at(x, -t, top - 1)]);
+  const st = opState(o), a = OPEN_DEG[st] * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), out = [];
+  const leaves = o.type === 'door' ? [[-W / 2, 1, leafLen3D(W, st)]] : [[-W / 2, 1, leafLen3D(W / 2, st)], [W / 2, -1, leafLen3D(W / 2, st)]];
+  for (const [hx, dir, L] of leaves) {
+    const F = (k, s) => at(hx + dir * (s * cs + k * sn), -t - s * sn + k * cs, 0);
+    for (const k of [-2, 6]) { const p = F(k, 0), q = F(k, L); out.push([[p[0], 1, p[2]], [q[0], 1, q[2]], [q[0], top - 1, q[2]], [p[0], top - 1, p[2]]]); }
+  }
   return out;
 }
 function show3DPaintTarget() {   // the highlight on the walls (or the door) a click would change, and a label by the pointer
@@ -4018,7 +4406,7 @@ function paint3DTap(info) {   // a click (or tap) in 3D: one stroke, one undo
 function paint3DHint() {
   const tap = tapWord(), b = brush(), name = brushName(b), tg = p3 && p3.tg, walking = v3d && v3d.mode === 'walk';
   if (pickArmed) return `Painting: ${tap.toLowerCase()} a wall or a door to pick up its paint or panel.`;
-  const verb = what => b.kind === 'erase' ? `take the panel or paint off ${what}` : b.kind === 'panel' ? `put ${name} on ${what}` : `paint ${what} ${name}`;
+  const verb = what => b.kind === 'erase' ? eraseVerb(b, what) : b.kind === 'panel' ? `put ${name} on ${what}` : `paint ${what} ${name}`;
   if (tg && tg.kind === 'door') return `${tap} to ${verb('the ' + tg.label)}.` + (tap === 'Tap' ? '' : ' Alt+click picks up its finish.') + ' Esc stops painting.';
   if (tg && tg.kind === 'wall') return `${tap} to ${verb(tgWords(tg.list[0]))}.` + (tap === 'Tap' ? '' : ' Shift+click does both sides; Alt+click picks up its finish.') + ' Esc stops painting.';
   if (tg && tg.kind === 'room') return `${tap} to ${verb(`the walls of ${tg.room.name}`)} (${tg.list.length} wall side${tg.list.length === 1 ? '' : 's'}). Esc stops painting.`;
@@ -4046,7 +4434,7 @@ function sync3DPaint() {   // the 3D view paints while the Paint tool is on; its
 /* ----- moving things in the 3D view: drag an object and it slides over the floor, snapping against walls and other objects
  * just as on the plan; click one to select it, then turn, mirror or remove it, or change it in the panel ----- */
 let move3D = false, m3 = null, h3 = null;   // m3: the object being dragged {it, c0, c, base0}; h3: the object under the pointer
-const itemName = it => it.type === 'custom' ? (it.name || 'Custom object') : it.label || (LIB[it.type] && (LIB[it.type].full || LIB[it.type].n)) || 'Object';
+const itemName = it => it.type === 'custom' ? (it.name || 'Custom object') : it.type === 'graphic' ? (it.name || 'Wall graphic') : it.label || (LIB[it.type] && (LIB[it.type].full || LIB[it.type].n)) || 'Object';
 function setMove3D(on) {
   move3D = !!on && !!v3d;
   if (move3D && tool === 'paint') setTool('select');
@@ -4076,21 +4464,23 @@ function move3DTap(info) {
 function move3DStart(info) {
   const it = byId(info.id); if (!it || m3) return false;
   if (!sel.has(it.id) || sel.size !== 1) setSel([it.id]);
-  m3 = {it, c0: P(it.x, it.y), c: P(it.x, it.y), base0: ON_SURFACE.has(it.type) ? surfaceUnder(it) : 0};
+  m3 = {it, c0: P(it.x, it.y), c: P(it.x, it.y), base0: onSurface(it) ? surfaceUnder(it) : 0};
   const el = $('#v3dPLabel'); if (el) el.hidden = true;
   updateHint(); return true;
 }
 function move3DDrag(info) {   // where the object goes for a pointer moved by (dx, dz): snapped as on the plan, on whatever it lands on
   if (!m3) return null;
-  const it = m3.it, raw = P(info.dx, info.dz), free = !prefs.snap || info.alt;
-  let d = raw;
-  if (!free) { const st = snapStep(1.5); d = P(Math.round(raw.x / st) * st, Math.round(raw.y / st) * st); }
+  const it = m3.it, free = !prefs.snap || info.alt;
+  let raw = P(info.dx, info.dz), d = raw;
+  if (it.type === 'graphic' && !info.alt) {   // a wall graphic slides along its wall, staying on it (Alt: anywhere)
+    const [ux] = itemAxes(it.rot), s = dot(raw, ux), st = snapStep(1.5); raw = mul(ux, s); d = mul(ux, free ? s : Math.round(s / st) * st);
+  } else if (!free) { const st = snapStep(1.5); d = P(Math.round(raw.x / st) * st, Math.round(raw.y / st) * st); }
   let c = add(m3.c0, d);
   if (!free) c = fitItem(add(m3.c0, raw), c, it.w, it.h, it.rot, it.id, matchMedia('(pointer: coarse)').matches ? 12 : 8).c;
   if (info.shift) { const dd = sub(c, m3.c0); c = Math.abs(dd.x) > Math.abs(dd.y) ? P(c.x, m3.c0.y) : P(m3.c0.x, c.y); }   // in line with where it was
   m3.c = c;
   let dy = 0;
-  if (ON_SURFACE.has(it.type)) { const x0 = it.x, y0 = it.y; it.x = c.x; it.y = c.y; dy = surfaceUnder(it) - m3.base0; it.x = x0; it.y = y0; }
+  if (onSurface(it)) { const x0 = it.x, y0 = it.y; it.x = c.x; it.y = c.y; dy = surfaceUnder(it) - m3.base0; it.x = x0; it.y = y0; }
   return {dx: c.x - m3.c0.x, dz: c.y - m3.c0.y, dy};
 }
 function move3DEnd(info) {
@@ -4117,7 +4507,7 @@ function panelPaint(p) {
   const b = brush(), pa = b.kind === 'paint' ? b : Object.assign({}, PAINT0, prefs.paint || {}), fin = b.kind === 'panel' ? finishById(b.id) : null;
   const cur = h('div', {class: 'bcur'}, brushThumb(b, 'bcurimg'), h('div', {class: 'bcurt'},
     h('small', {}, b.kind === 'erase' ? 'Remove' : b.kind === 'panel' ? (fin.brand || (fin.type === 'image' ? 'Your wallpaper' : 'Your panel')) : 'Paint'),
-    h('b', {}, b.kind === 'erase' ? 'Takes off a panel, or the paint if there’s no panel' : b.kind === 'panel' ? fin.name : paintName(b.color, b.pattern)),
+    h('b', {}, b.kind === 'erase' ? ERASE_WHAT.find(e => e[0] === b.what)[2] : b.kind === 'panel' ? fin.name : paintName(b.color, b.pattern)),
     fin ? h('small', {}, [fin.size || `${fmtLen(fin.w)} × ${fmtLen(fin.h)}`, fin.price ? `$${fin.price.toFixed(2)}${fin.per > 1 ? ` for ${fin.per}` : ''}` : ''].filter(Boolean).join(' · ')) : null));
   const acts = h('div', {class: 'flinks'});
   if (fin && fin.url) acts.append(h('a', {href: fin.url, target: '_blank', rel: 'noopener'}, 'Product page' + (fin.shop ? ` (${fin.shop})` : '')));
@@ -4130,6 +4520,10 @@ function panelPaint(p) {
   if (mine) acts.append(h('button', {class: 'plink', onclick: () => finishDialog(mine, 'color')}, 'Edit this colour…'));
   else if (b.kind === 'paint' && !WALL_COLORS.some(c => c[0] === b.color)) acts.append(h('button', {class: 'plink', onclick: () => colorDialog({hex: b.color}, false)}, 'Save this colour…'));
   const sec1 = h('div', {class: 'psec'}, h('div', {class: 'ph'}, 'Paint walls and doors'), cur, acts.childNodes.length ? acts : null);
+  sec1.append(h('div', {class: 'pblock'}, h('span', {}, 'Remove'), h('div', {class: 'rmset', role: 'radiogroup', 'aria-label': 'Remove'}, ...ERASE_WHAT.map(([v, n, tip]) => {
+    const on = b.kind === 'erase' && b.what === v, x = h('button', {type: 'button', class: 'rmb', role: 'radio', 'aria-checked': String(on), title: tip}, n);
+    x.addEventListener('click', () => { setBrush('erase', {what: v}); pickDone(); }); return x;
+  }))));
   if (b.kind === 'panel') {   // how high the panel goes
     const part = b.height > 0;
     sec1.append(h('div', {class: 'pblock'}, h('span', {}, 'Height'), segCtl([['full', 'To the ceiling'], ['part', 'Part way up']], part ? 'part' : 'full',
@@ -4170,12 +4564,12 @@ function panelPaint(p) {
       h('span', {class: 'pcbr'}, f.brand || (f.type === 'image' ? 'Your wallpaper' : 'Your panel'), f.pick && f.builtin ? h('i', {}, f.pick) : null), h('span', {class: 'pcnm'}, f.name));
     x.addEventListener('click', () => { setBrush('panel', on ? {} : {id: f.id, height: f.height || 0}); pickDone(); }); return x;
   };
-  const rm = h('button', {type: 'button', class: 'pcard erase' + (b.kind === 'erase' ? ' on' : ''), 'aria-pressed': String(b.kind === 'erase'), title: 'Remove: takes off a panel, or the paint if there’s no panel'},
+  const rm = h('button', {type: 'button', class: 'pcard erase' + (b.kind === 'erase' && b.what === 'top' ? ' on' : ''), 'aria-pressed': String(b.kind === 'erase' && b.what === 'top'), title: 'Remove: takes off a panel, or the paint if there’s no panel'},
     brushThumb({kind: 'erase'}, 'pcardimg'), h('span', {class: 'pcbr'}, 'Eraser'), h('span', {class: 'pcnm'}, 'Remove'));
-  rm.addEventListener('click', () => { setBrush('erase'); pickDone(); });
+  rm.addEventListener('click', () => { setBrush('erase', {what: 'top'}); pickDone(); });
   const sec3 = h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'Panels and wallpaper'),
     finLib.panels.length ? h('div', {class: 'pgrp'}, 'Yours') : null, finLib.panels.length ? h('div', {class: 'pcards'}, ...finLib.panels.map(card)) : null,
-    h('div', {class: 'pgrp'}, `From the shops, prices on ${PANEL_DATE}`), h('div', {class: 'pcards'}, ...PANELS.map(q => card(BUILTIN.get(q.id))), rm),
+    h('div', {class: 'pgrp'}, `From the shops, prices on ${PANEL_DATE} (the last five tiles, 2 Dec 2026)`), h('div', {class: 'pcards'}, ...PANELS.map(q => card(BUILTIN.get(q.id))), rm),
     h('div', {class: 'btnrow pimp'},
       pbtn('Import a panel…', async () => { const m = await finishDialog(null, 'panel'); if (m) setBrush('panel', {id: m.id, height: m.height || 0}); }),
       pbtn('Import wallpaper…', async () => { const m = await finishDialog(null, 'image'); if (m) setBrush('panel', {id: m.id, height: 0}); })),
@@ -4286,7 +4680,9 @@ function finishDialog(def, kind = 'panel', asNew = false) {
       const type = h('select', {}); PANEL_TYPES.filter(p => p[0] !== 'image').forEach(([v, n]) => type.append(h('option', {value: v}, n))); type.value = d.type;
       type.addEventListener('change', () => {
         d.type = type.value; if (d.type === 'wainscot' && !d.height) d.height = d.h; if (d.type === 'planks') { d.dir = 'h'; d.h = d.pitch; }
-        if (d.type === 'subway') Object.assign(d, {pitch: 15.24, slat: 7.62, depth: Math.min(.3, d.t), sheen: .55, col: '#f2f2ef', col2: '#b3b3ae', seam: 0, grain: 0});   // 6 × 3 in tiles
+        if (d.type === 'subway') Object.assign(d, {pitch: 15.24, slat: 7.62, depth: Math.min(.3, d.t), sheen: .55, col: '#f2f2ef', col2: '#b3b3ae', seam: 0, grain: 0, joint: .2});   // 6 × 3 in tiles
+        if (d.type === 'linear') Object.assign(d, {pitch: 2, slat: 11, depth: .15, sheen: .7, col: '#e9e8e5', col2: '#eeeeeb', seam: 0, grain: 0, joint: .12});   // strips 2 cm high
+        if (d.type === 'hex') Object.assign(d, {pitch: 3.6, slat: 3.3, depth: .25, sheen: .75, col: '#ecebe8', col2: '#f3f3f1', seam: 0, grain: 0, joint: .3, vary: .15});   // hexagons 3.6 cm across
         build(); preview();
       });
       const t = d.type, ribs = ['slat', 'flute', 'print', 'shiplap', 'planks', 'geo', 'tri', 'bamboo'].includes(t), relief = t !== 'print';
@@ -4294,8 +4690,13 @@ function finishDialog(def, kind = 'panel', asNew = false) {
       add(row('Style', type), row('Panel width', lenInput(d.w, v => set('w', v), {min: 1, max: 1000})), row('Panel height', lenInput(d.h, v => set('h', v), {min: 1, max: 1000})),
         row('Thickness', smallInput(d.t, v => { set('t', v); if (d.depth > v) d.depth = v; }, {min: .05, max: 20})),
         h('label', {class: 'prow'}, h('span', {}, t === 'slat' ? 'Slats' : 'Colour'), colIn('col')),
-        ribs || t === 'tri' || t === 'subway' ? h('label', {class: 'prow'}, h('span', {}, t === 'slat' ? 'Felt' : t === 'print' ? 'Lines' : t === 'planks' ? 'Other tone' : t === 'subway' ? 'Grout' : 'Grooves'), colIn('col2')) : null);
+        ribs || t === 'tri' || TILE_T.has(t) ? h('label', {class: 'prow'}, h('span', {}, t === 'slat' ? 'Felt' : t === 'print' ? 'Lines' : t === 'planks' ? 'Other tone' : TILE_T.has(t) ? 'Grout' : 'Grooves'), colIn('col2')) : null);
       if (t === 'subway') add(row('Tile length', smallInput(d.pitch, v => { set('pitch', v); if (d.slat > v) d.slat = v; }, {min: 1, max: 120})), row('Tile height', smallInput(d.slat, v => set('slat', Math.min(v, d.pitch)), {min: 1, max: 120})));
+      if (t === 'linear') add(row('Strip height', smallInput(d.pitch, v => set('pitch', v), {min: .5, max: 30})), row('Strip length', smallInput(d.slat, v => set('slat', v), {min: 1, max: 120})));
+      if (t === 'hex') add(row('Across the flats', smallInput(d.pitch, v => set('pitch', v), {min: 1, max: 60})),
+        row('Grey-veined tiles', (() => { const i = h('input', {type: 'number', min: 0, max: 100, step: 1, value: String(Math.round((d.vary || 0) * 100)), 'aria-label': 'Share of grey-veined tiles, percent'});
+          i.addEventListener('change', () => { const v = +i.value; if (Number.isFinite(v)) set('vary', Math.min(100, Math.max(0, v)) / 100); }); return h('span', {class: 'pctin'}, i, ' %'); })()));
+      if (TILE_T.has(t)) add(row('Grout width', smallInput(d.joint || .2, v => set('joint', v), {min: .03, max: 3})));
       if (ribs) add(row(words[0], smallInput(d.slat, v => { const gap = d.pitch - d.slat; d.slat = v; set('pitch', v + gap); }, {min: .1, max: 150})),
         row(words[1], smallInput(d.pitch - d.slat, v => set('pitch', d.slat + v), {min: .02, max: 50})));
       if (relief) add(row(t === 'slat' ? 'Slats stand out' : 'Relief', smallInput(d.depth, v => set('depth', Math.min(v, d.t)), {min: 0, max: 20})));
@@ -4410,7 +4811,7 @@ function showHelp() {
     h('p', {}, 'Wall (W): click each corner. While drawing, type a length (3.5, 350cm, 12\'6") and press Enter. Closing a loop adds a room; Enter, Esc or a double-click stops drawing. A new, empty drawing starts with the Wall tool, and the Walls / Room switch at the top changes between the two.'),
     h('p', {}, 'Wall lengths: click (or tap) a length on the plan and type a new one. The right-hand end of the wall moves (the lower end of an upright wall), and a rectangular room stays rectangular.'),
     h('p', {}, 'Room names: new rooms are called Room 1, Room 2 and so on. Select a room and click its name to rename it, double-click the room, or type in the panel.'),
-    h('p', {}, 'Doors, windows, stairs and furniture: choose one in the library, then click. Doors and windows attach to the nearest wall and cut an opening in it. A TV or whiteboard can go on the wall or on a stand: choose in the bar at the top while placing it, or in the panel afterwards.'),
+    h('p', {}, 'Doors, windows, stairs and furniture: choose one in the library, then click. Doors and windows attach to the nearest wall and cut an opening in it. Select a door to set its Position: Open, Half open or Closed. A swinging door’s leaf turns to match on the plan and in 3D, and a sliding door slides all the way, halfway or stays shut. In Walk, a closed door stops you. A TV or whiteboard can go on the wall or on a stand: choose in the bar at the top while placing it, or in the panel afterwards.'),
     h('p', {}, 'Fitting objects: as you place, move or resize an object, its edges snap flush against walls and against the edges of other objects, and a dashed line shows what it lined up with. Objects that usually stand against a wall (beds, sofas, desks, bookshelves, kitchen units, TVs, whiteboards, cabinets…) turn to back onto the nearest wall as you place them; Q and E turn them from there. Hold Alt (Option on a Mac) to place or move freely, or untick Snap under View to switch snapping off.'),
     h('p', {}, 'Dimension (D): click two points, then click a third time to place the line. Wall lengths and room areas are shown automatically; turn them off in the panel on the right.'),
     h('h3', {}, 'Keyboard'),
@@ -4438,15 +4839,17 @@ function showHelp() {
     h('p', {}, 'Ceiling, door, window and window sill heights for the whole drawing are under Heights in the panel when nothing is selected. Select a room to give it its own ceiling height, or a door or window to set its own height (and, for windows, how high the sill is above the floor). Select several rooms, doors or windows to set them all at once. In 3D, each stretch of wall rises to the ceiling of the room next to it.'),
     h('p', {}, 'Objects have a typical height too: select one to change it (a standing desk, a taller bookshelf, a lower sofa), or click Use the typical height to go back. Things that hang on a wall, like shelves, a TV or a pegboard, also have a height off the floor. 3D printers stand on the desk, table or counter under them.'),
     h('h3', {}, 'Custom objects'),
-    h('p', {}, 'Custom objects in the library has two 3D printers (Bambu Lab H2C and Anker M5), wall shelves, a pegboard for the wall or on a stand, an oval conference table, an L-shaped desk, a console table, decor (vases, books or a bowl), a mini fridge, a water cooler, a tool chest, a shop cabinet, a drill press, a bench vise, an arc floor lamp (Plalum) and a Nespresso Vertuo Pop+ coffee machine. The printers, the decor, the drill press, the vise and the Nespresso sit on the desk, table, counter, bench or cabinet under them, if there is one; a drill press on a bench is a benchtop one. The floor lamp lights up evening and night renders, from its shade. New object makes your own: give it a name, a shape, a colour, its size and height, and how far off the floor it sits. It stays in the library for all your drawings in this browser; drawings you save or export carry their own copy. While placing one, Edit… changes it or removes it from the library.'),
-    h('p', {}, 'Desks and tables (the dining table, round table, desk, conference table and L-shaped desk) come with chairs or without. Choose With chairs or No chairs in the bar while placing one, or under Chairs in the panel for one you have placed. Width and depth are the whole footprint, and the panel also gives the other size: the table itself, or what it takes up with its chairs. Switching keeps the top where it is and the same size. An L-shaped desk’s chair sits in the corner of the L, so its size is the same either way; Mirror puts the return on the other side.'),
+    h('p', {}, 'Custom objects in the library has two 3D printers (Bambu Lab H2C and Anker M5), wall shelves, a pegboard for the wall or on a stand, an oval conference table, an L-shaped desk, a console table, decor (vases, books or a bowl), a mini fridge, a water cooler, a tool chest, a shop cabinet, a drill press, a bench vise, an arc floor lamp (Plalum), a Nespresso Vertuo Pop+ coffee machine, a leaning ladder bookcase (Zipcode Design Loucks: five shelves, deepest at the bottom), a Mastercraft 5-shelf storage rack, a VEVOR adjustable workbench, an OSP Napa conference table, an IKEA ALEX drawer unit with drop-file storage, an IKEA MARKFROST table lamp with a MOLNART bulb, a VEVOR 2-in-1 rolling tool chest, a VEVOR 60-drawer parts organizer and a SPECSTAR 84 in motorized projector screen and a Grandder L-shaped standing desk. The printers, the decor, the drill press, the vise, the Nespresso, the table lamp and a parts organizer set On a bench sit on the desk, table, counter, bench or cabinet under them, if there is one; a drill press on a bench is a benchtop one. The floor lamp lights up evening and night renders from its shade, and the table lamp from its bulb. Select a Napa table to choose its size (8 ft or 6 ft) and its finish (Espresso, Mahogany or Urban Walnut), a parts organizer to hang it on the wall or stand it on a bench, and a projector screen to pull it down or roll it up. New object makes your own: give it a name, a shape, a colour, its size and height, and how far off the floor it sits. It stays in the library for all your drawings in this browser; drawings you save or export carry their own copy. While placing one, Edit… changes it or removes it from the library.'),
+    h('p', {}, 'Wall graphics: Add SVG, under Custom objects, puts an SVG on a wall: a logo, artwork, a sign or a decal. Choose the file, then click by a wall; it hangs flat on the wall, facing into the room, with its middle at eye level. Select it to set its width or height (it keeps its proportions), how high it is off the floor and how far it stands off the wall, or to replace the SVG. See-through parts of the SVG let the wall show in 3D and in renders. In 3D, Move slides it along its wall (hold Alt to move it anywhere). Each SVG you add gets its own tile, kept in this browser for all your drawings; exported drawing files carry them. Scripts, links and anything embedded from elsewhere are taken out of an SVG when it comes in.'),
+    h('p', {}, 'Desks and tables (the dining table, round table, desk, conference table, Napa table, L-shaped desk and L standing desk) come with chairs or without. Choose With chairs or No chairs in the bar while placing one, or under Chairs in the panel for one you have placed. Width and depth are the whole footprint, and the panel also gives the other size: the table itself, or what it takes up with its chairs. Switching keeps the top where it is and the same size. An L-shaped desk’s chair sits in the corner of the L, so its size is the same either way; Mirror puts the return on the other side. For a chair on its own, Chair is under Furniture; next to Kitchen sink, Single sink has one bowl.'),
     h('h3', {}, 'Paint, panels and wallpaper'),
-    h('p', {}, 'Choose Paint (P) in the toolbar. The panel on the right holds everything you can put on a wall: paint colours and patterns, the panels and wallpaper, and Remove. Pick one, then click a side of a wall: the side under the pointer lights up in that colour, labelled with the room it faces. A wall that runs past more than one room is done a room at a time: the part in the room you point at, up to the wall between the rooms (if that wall is moved later, the paint follows it). Drag along walls to do several in one go, click inside a room to do every wall facing into it, and hold Shift for both sides of a wall. Remove takes off a panel, or the paint if there is no panel. Alt-click (Option-click on a Mac), or Pick up in the bar, copies a wall’s finish onto the brush. Each stroke is one undo.'),
+    h('p', {}, 'Choose Paint (P) in the toolbar. The panel on the right holds everything you can put on a wall: paint colours and patterns, the panels and wallpaper, and Remove. Pick one, then click a side of a wall: the side under the pointer lights up in that colour, labelled with the room it faces. A wall that runs past more than one room is done a room at a time: the part in the room you point at, up to the wall between the rooms (if that wall is moved later, the paint follows it). Drag along walls to do several in one go, click inside a room to do every wall facing into it, and hold Shift for both sides of a wall. Remove takes things off, and the four choices under Remove at the top of the palette say what: Top layer (a panel or wallpaper, or the paint where there is none), Panel or wallpaper (the paint underneath stays), Pattern (the colour stays, plain) or Everything (back to a bare wall, or a door back to wood). Alt-click (Option-click on a Mac), or Pick up in the bar, copies a wall’s finish onto the brush. Each stroke is one undo.'),
     h('p', {}, 'Whole wall or by column: Apply to in the palette chooses. Whole wall does a side (a room’s part of it) at a time. By column does one column at a time: the side is cut into columns from where it starts, each as wide as the panel or wallpaper on the brush, so they line up with its seams (paint and Remove use the width of the last panel you chose). Change Column width for any other width. The label by the pointer says which column it is, such as column 2 of 5; drag along a wall to do several, and columns next to each other with the same finish join up.'),
     h('p', {}, 'Doors: a door or double door takes paint, a pattern, a panel or wallpaper too. With Paint on, click the door (in its opening or on the floor its leaf sweeps) on the plan, or the door itself in 3D. It goes on both faces of the leaf, the plan shows the leaf in its colour, and Remove takes it off again. Select a door to see its finish and clear it. Doors you haven’t painted stay wood.'),
     h('p', {}, 'Each side of a wall has its own paint, and a panel or wallpaper can go over it, all the way up or part way (choose Part way up before you click). On the plan, each half of a wall shows its side’s colour, and a panel shows as a strip of its colour along that face; in 3D, each face of a wall has its own colour and panels are built on it. Doors keep their casings clear and windows their sills.'),
     h('p', {}, 'Select a wall to see what is on each side (or on each room’s part of it), how much a panel covers and how many to buy, and to clear a side or a part. With nothing selected, the panel adds up every panel and wallpaper the drawing uses, and Walls sets the colour of every side you haven’t painted.'),
     h('p', {}, 'Twenty-two panels come with the app, at their real sizes and colours, with the price each shop listed on ' + PANEL_DATE + ': MURdesign, MSI, YU LI 3DH, AKUMAX, STICKEEP, Art3d (slats, bamboo, the diamond and crossing-lines tiles in black and white, and a subway tile backsplash), WOWSTAR, Artika, Home Decorators, TONOR, Zenwood and HDG. Four are marked Best value, Top rated, Premium and Real wood.'),
+    h('p', {}, 'Five peel-and-stick backsplash tiles follow them, priced on 2 Dec 2026: Mureno’s Marble Grey Oblong (a linear mosaic of marble, brushed silver and grey strips) and Glass Grey Hex (domed marble hexagons), StyloVue’s glossy white 3 × 6 in subway tiles with dark grey grout, Art3d’s glossy white 3 × 6 in subway tiles, and Art3d’s thick white subway sheets with black grout. In 3D each strip or hexagon has its own marble, metal or glass.'),
     h('p', {}, 'Make your own with Import a panel (a style, a size and colours, with a preview), Import wallpaper (a picture of one repeat and how big it is on the wall), or Make my own version of one from the shops. The + after the colour swatches saves a paint colour by its brand, name and code. Yours are kept in this browser for all your drawings; drawings that use them carry their own copy, and exported drawing files include the pictures. Export yours and Import a file move them to another browser.'),
     h('h3', {}, 'Install as an app'),
     h('p', {}, 'Floor Planner can be installed and then works offline. In Chrome or Edge, use the Install button in the top bar or the install icon in the address bar. On iPhone or iPad, open it in Safari, tap Share, then Add to Home Screen. In Safari on a Mac, choose File → Add to Dock.'),
@@ -4463,15 +4866,15 @@ function closeMenus() { $('#exportMenu').hidden = true; $('#bExport').setAttribu
 function buildExample() {
   const d = newDoc('m'); d.name = 'Example apartment'; const prevDoc = doc; doc = d;
   const W = (x1, y1, x2, y2, t = 10) => { const w = {id: nid('w'), x1, y1, x2, y2, thickness: t}; d.walls.push(w); return w; };
-  const O = (w, type, offset, width, opt = {}) => d.openings.push({id: nid('o'), wallId: w.id, type, offset, width, hinge: !!opt.hinge, swing: !!opt.swing, height: null, sill: null});
+  const O = (w, type, offset, width, opt = {}) => d.openings.push({id: nid('o'), wallId: w.id, type, offset, width, hinge: !!opt.hinge, swing: !!opt.swing, height: null, sill: null, ...(opt.state ? {state: opt.state} : {})});
   const Rm = (name, color, pts) => d.rooms.push({id: nid('r'), name, color, pts: pts.map(([x, y]) => P(x, y)), lx: 0, ly: 0, ceiling: null});
   const I = (type, x, y, w, h, rot = 0, label = '') => { const it = {id: nid('i'), type, x, y, w, h, rot, flip: false, label}; if (type === 'stairs') it.steps = Math.round(h / 25); d.items.push(it); };
   const top = W(0, 0, 1000, 0, 20), right = W(1000, 0, 1000, 800, 20), bottom = W(1000, 800, 0, 800, 20), left = W(0, 800, 0, 0, 20);
-  const wa = W(600, 0, 600, 800), wb = W(0, 450, 600, 450), wc = W(350, 450, 350, 800), wd = W(600, 450, 1000, 450), we = W(850, 450, 850, 800);
+  const wa = W(600, 0, 600, 800), wb = W(0, 450, 600, 450); W(350, 450, 350, 800); const wd = W(600, 450, 1000, 450); W(850, 450, 850, 800);   // (in this order: it sets their ids)
   O(top, 'window', 170, 160); O(top, 'window', 420, 120); O(right, 'window', 220, 140);
   O(left, 'window', 575, 140); O(left, 'window', 175, 100); O(bottom, 'window', 275, 80); O(right, 'window', 625, 60);
   O(bottom, 'door', 465, 90, {swing: true}); O(wa, 'door', 380, 80, {swing: true}); O(wa, 'door', 560, 75, {swing: true, hinge: true});
-  O(wd, 'slide', 325, 110); O(wb, 'open', 175, 160); O(wb, 'open', 525, 100);
+  O(wd, 'slide', 325, 110, {state: 'open'}); O(wb, 'open', 175, 160); O(wb, 'open', 525, 100);   // the laundry's sliding door is left open so you can walk in
   Rm('Living room', '#efe6d3', [[0, 0], [600, 0], [600, 450], [0, 450]]);
   Rm('Kitchen', '#dce9dc', [[0, 450], [350, 450], [350, 800], [0, 800]]);
   Rm('Entry', '#e3e5e1', [[350, 450], [600, 450], [600, 800], [350, 800]]);
@@ -4524,7 +4927,7 @@ function wire() {
    The viewer lives in view3d.js and is loaded only when 3D is opened, so the editor never
    depends on it. It gets a plain copy of the drawing and can't change it. If it fails in any
    way, it is closed and the plan carries on. */
-const V3D_API = 16, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
+const V3D_API = 23, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
 let v3d = null, v3dLoading = null, v3dLast = null;   // v3dLast: how the 3D view was left, to pick up there next time
 const v3dKey = () => current.id || 'unsaved:' + doc.name;
 function v3dOptions() { return Object.assign({furniture: true, people: true, labels: true}, prefs.v3d || {}); }
@@ -4570,8 +4973,10 @@ function wallProfile(w, Lw) {
 const heightOver = (prof, s0, s1) => prof.reduce((m, g) => g.s1 > s0 && g.s0 < s1 ? Math.max(m, g.h) : m, 0) || doc.ceilingHeight;
 /* what a small object stands on in 3D: the top of a desk, table, counter, workbench, file cabinet or box under its centre */
 /* what printers stand on: the top of a desk, table, counter, bench, cabinet, box, or one of your own objects on the floor */
-const SURFACES = {desk: 1, table: 1, rtable: 1, counter: 1, ksink: 1, workbench: 1, filecab: 1, box: 1, custom: 1, oval: 1, ldesk: 1, console: 1, minifridge: 1, toolchest: 1, shopcab: 1};
-const ON_SURFACE = new Set(['printer', 'h2c', 'm5', 'vise', 'drillpress', 'decor', 'nespresso']);
+const SURFACES = {desk: 1, table: 1, rtable: 1, counter: 1, ksink: 1, workbench: 1, filecab: 1, box: 1, custom: 1, oval: 1, ldesk: 1, grandder: 1, console: 1, minifridge: 1, toolchest: 1, shopcab: 1,
+  ssink: 1, vevorbench: 1, napa: 1, alex: 1, vevorchest: 1};
+const ON_SURFACE = new Set(['printer', 'h2c', 'm5', 'vise', 'drillpress', 'decor', 'nespresso', 'markfrost']);
+const onSurface = it => ON_SURFACE.has(it.type) || (it.type === 'partsbin' && it.mount === 'stand');   // stands on the desk, table, bench or cabinet under it
 function surfaceUnder(it) {
   let top = 0;
   for (const o of doc.items) {
@@ -4579,8 +4984,8 @@ function surfaceUnder(it) {
     const q = rotP(sub(P(it.x, it.y), P(o.x, o.y)), -(o.rot || 0));
     if (o.flip) q.x = -q.x;
     if (o.type === 'rtable') { if (Math.hypot(q.x, q.y) > Math.min(o.w, o.h) / 2 * (hasChairs(o) ? .75 : .97)) continue; }
-    else if (o.type === 'oval') { const r = tableRect('oval', o.w, o.h, hasChairs(o)), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2; if (Math.abs(q.x) > a || Math.abs(q.y) > ovalEdge(a, b, q.x)) continue; }
-    else if (o.type === 'ldesk') { const {dm, rw} = ldeskArms(o.w, o.h); if (Math.abs(q.x) > o.w / 2 || Math.abs(q.y) > o.h / 2 || (q.y > -o.h / 2 + dm && q.x < o.w / 2 - rw)) continue; }
+    else if (o.type === 'oval' || o.type === 'napa') { const r = tableRect(o.type, o.w, o.h, hasChairs(o)), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2; if (Math.abs(q.x) > a || Math.abs(q.y) > (o.type === 'napa' ? trackEdge : ovalEdge)(a, b, q.x)) continue; }
+    else if (isLDesk(o.type)) { const {dm, rw} = ldeskArms(o.w, o.h, o.type); if (Math.abs(q.x) > o.w / 2 || Math.abs(q.y) > o.h / 2 || (q.y > -o.h / 2 + dm && q.x < o.w / 2 - rw)) continue; }
     else { const r = LIB[o.type] && LIB[o.type].chairs ? tableRect(o.type, o.w, o.h, hasChairs(o)) : {x0: -o.w / 2, x1: o.w / 2, y0: -o.h / 2, y1: o.h / 2}; if (q.x < r.x0 || q.x > r.x1 || q.y < r.y0 || q.y > r.y1) continue; }
     top = Math.max(top, objH(o));
   }
@@ -4592,7 +4997,8 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
     const Lw = wLen(w); if (Lw < .01) continue;
     const prof = wallProfile(w, Lw), g = wallEnds(w, jm), at = (s, side) => add(add(g.a, mul(g.u, s)), mul(g.n, side * g.t)), parts = [], foot = [], fin = wallFinish(w);
     const pL = sidePieces(w, 'L'), pR = sidePieces(w, 'R'), edge = 2 * g.t + 1;
-    const cuts = [...pL, ...pR].map(q => q.a).filter(c => c > edge && c < Lw - edge).sort((x, y) => x - y);
+    const cuts = [];   // where either side's finish changes, each place once (both sides often change at the same place)
+    for (const c of [...pL, ...pR].map(q => q.a).filter(c => c > edge && c < Lw - edge).sort((x, y) => x - y)) if (!cuts.length || c - cuts[cuts.length - 1] > .5) cuts.push(c);
     const quad = (s0, s1) => [s0 <= .001 ? g.s.L : at(s0, 1), s1 >= Lw - .001 ? g.e.L : at(s1, 1), s1 >= Lw - .001 ? g.e.R : at(s1, -1), s0 <= .001 ? g.s.R : at(s0, -1)].map(q => ({x: q.x, y: q.y}));
     const look = f2 => ({color: f2.color, pattern: f2.pattern});
     profiles.set(w.id, prof);
@@ -4622,14 +5028,14 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
     const df = canFinish(o) && o.finish ? o.finish : null, dp = df && df.panel ? finishById(df.panel) : null;
     if (dp && !finishes[dp.id]) finishes[dp.id] = finishWithImg(dp);
     openings.push({id: o.id, type: o.type, quad: [add(p0, mul(n, t)), add(p1, mul(n, t)), add(p1, mul(n, -t)), add(p0, mul(n, -t))].map(q => ({x: q.x, y: q.y})),
-      center: {x: c.x, y: c.y}, u: {x: u.x, y: u.y}, n: {x: n.x, y: n.y}, width: s1 - s0, thickness: w.thickness, hinge: !!o.hinge, swing: !!o.swing,
+      center: {x: c.x, y: c.y}, u: {x: u.x, y: u.y}, n: {x: n.x, y: n.y}, width: s1 - s0, thickness: w.thickness, hinge: !!o.hinge, swing: !!o.swing, ...(hasState(o) ? {state: opState(o)} : {}),
       wallH, sill, head: sill + opHeight(o), color: fin.color, pattern: fin.pattern, faces: {L: {color: fin.color, pattern: fin.pattern}, R: {color: fR.color, pattern: fR.pattern}},
       ...(df ? {fin: {color: df.color || null, pattern: df.pattern || null, panel: dp ? dp.id : null}} : {})});
   }
   return {api: V3D_API, defaultHeight: doc.ceilingHeight, walls, openings, finishes, panels,
     rooms: doc.rooms.map(r => { const l = roomLabelPos(r); return {name: r.name, color: r.color, ceiling: roomCeiling(r), pts: r.pts.map(q => ({x: q.x, y: q.y})), label: {x: l.x, y: l.y}}; }),
-    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {id: it.id, type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, chairs: LIB[it.type] && LIB[it.type].chairs ? it.chairs !== false : null, base: ON_SURFACE.has(it.type) ? surfaceUnder(it) : 0,
-      zH: hasHeight(it) ? objH(it) : null, zE: hasElev(it) ? objE(it) : 0, color: it.type === 'custom' ? it.color : null, shape: it.type === 'custom' ? it.shape : null}; })};
+    items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {id: it.id, type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, chairs: LIB[it.type] && LIB[it.type].chairs ? it.chairs !== false : null, base: onSurface(it) ? surfaceUnder(it) : 0,
+      zH: hasHeight(it) ? objH(it) : null, zE: hasElev(it) ? objE(it) : 0, color: it.type === 'custom' ? it.color : null, shape: it.type === 'custom' ? it.shape : null, gid: it.type === 'graphic' ? it.gid : null}; }), graphics: graphics3D()};
 }
 const emptyFor3D = () => !(doc.walls.length || doc.rooms.length || doc.items.length);
 function set3DSwitch(on) { document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === on))); }
@@ -4832,10 +5238,10 @@ function init() {
   try {
     const a = JSON.parse(lsGet(LS.auto) || 'null');
     if (a && a.doc) {
-      doc = normalizeDoc(a.doc);
+      doc = syncDocGraphics(normalizeDoc(a.doc));
       const raw = a.id ? lsGet(LS.doc(a.id)) : null;
       current.id = raw ? a.id : null;
-      current.saved = raw ? JSON.stringify(normalizeDoc(JSON.parse(raw))) : (isEmptyDoc(doc) ? ser() : '');
+      current.saved = raw ? JSON.stringify(syncDocGraphics(normalizeDoc(JSON.parse(raw)))) : (isEmptyDoc(doc) ? ser() : '');
       restored = true;
     }
   } catch (e) { restored = false; }
