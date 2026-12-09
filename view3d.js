@@ -16,7 +16,7 @@
  */
 (function () {
   'use strict';
-  const API = 23;
+  const API = 24;
   const counters = {created: 0, destroyed: 0, contextsCreated: 0, contextsReleased: 0, errors: 0};
 
   /* ---------- colours ---------- */
@@ -364,16 +364,38 @@
   [[['wood', 'woodDark', 'woodMid', 'tread', 'legs', 'rail', 'door', 'butcher', 'rustic'], 'wood'], [['fabric', 'cushion', 'chair', 'pad', 'duvet', 'throw', 'headboard', 'beanbag', 'mattress', 'linen'], 'fabric'],
    [['steel', 'alu', 'handle', 'machine', 'machineLight', 'cabGrey', 'cabDoor'], 'metal'], [['counterTop', 'stone', 'marble'], 'stone']].forEach(([names, m]) => names.forEach(k => { const c = C[k]; if (c) MAT.set(ckey(c[0], c[1], c[2]), m); }));
   for (const [c] of Object.values(NAPA)) MAT.set(ckey(c[0], c[1], c[2]), 'wood');   // laminate printed with a wood grain
+  /* a table can have a finish of its own: a colour, with the wood grain or painted. Its colours are kept off every colour the
+     models use, and their material is set for that one object (MATX), so the same colour elsewhere keeps its own */
+  const ALLC = new Set([...Object.values(C), ...Object.values(NAPA).flat()].filter(c => Array.isArray(c) && c.length >= 3).map(c => ckey(c[0], c[1], c[2])));
+  let MATX = null;
+  const matOf = k => MATX && MATX.has(k) ? MATX.get(k) : MAT.get(k);
+  function offKey(c) {   // the colour, a shade off any the models use
+    const v = [c[0], c[1], c[2], c[3] ?? 1];
+    for (let i = 0; i < 12 && ALLC.has(ckey(v[0], v[1], v[2])); i++) { const ch = i % 3; v[ch] = Math.min(1, Math.max(0, v[ch] + (v[ch] > .5 ? -1 : 1) / 255)); }
+    return v;
+  }
+  function woods(it, top, leg) {   // [top, legs]: a table's wood colours, or the finish chosen for it
+    const own = typeof it.top === 'string' && /^#[0-9a-f]{6}$/i.test(it.top), grain = it.grain !== false;
+    if (!own && grain) return [top, leg];
+    if (!own) return [offKey(top), offKey(leg)];   // its own colours, painted: no grain
+    const c = hex(it.top), t = offKey(c), l = grain ? offKey([c[0] * .8, c[1] * .8, c[2] * .8, 1]) : t;
+    if (grain) { MATX = MATX || new Map(); MATX.set(ckey(t[0], t[1], t[2]), 'wood'); MATX.set(ckey(l[0], l[1], l[2]), 'wood'); }
+    return [t, l];
+  }
+  function tagId(mesh, i0, id) {   // give the vertices added since i0 one material (the floors)
+    const v = mesh.v;
+    for (let i = i0, n = v.length / 10; i < n; i++) { const o = i * 10, l = Math.hypot(v[o + 3], v[o + 4], v[o + 5]); if (l > .5 && l < 1.5) { const k = (id + 1) / l; v[o + 3] *= k; v[o + 4] *= k; v[o + 5] *= k; } }
+  }
   function tagMaterials(mesh, i0) {   // the vertices added to mesh since vertex i0
     const v = mesh.v, n1 = v.length / 10; if (n1 <= i0) return;
     let has = false;
-    for (let i = i0; i < n1; i++) { const o = i * 10; if (MAT.has(ckey(v[o + 6], v[o + 7], v[o + 8]))) { has = true; break; } }
+    for (let i = i0; i < n1; i++) { const o = i * 10; if (matOf(ckey(v[o + 6], v[o + 7], v[o + 8]))) { has = true; break; } }
     if (!has) return;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = i0; i < n1; i++) { const o = i * 10; x0 = Math.min(x0, v[o]); x1 = Math.max(x1, v[o]); y0 = Math.min(y0, v[o + 1]); y1 = Math.max(y1, v[o + 1]); z0 = Math.min(z0, v[o + 2]); z1 = Math.max(z1, v[o + 2]); }
     const ex = x1 - x0, ey = y1 - y0, ez = z1 - z0, ax = ey > Math.max(ex, ez) * 1.3 ? 1 : ex >= ez ? 0 : 2;
     for (let i = i0; i < n1; i++) {
-      const o = i * 10, m = MAT.get(ckey(v[o + 6], v[o + 7], v[o + 8])); if (!m) continue;
+      const o = i * 10, m = matOf(ckey(v[o + 6], v[o + 7], v[o + 8])); if (!m) continue;
       const l = Math.hypot(v[o + 3], v[o + 4], v[o + 5]); if (!(l > .5 && l < 1.5)) continue;   // a wall pattern already rides here
       const id = m === 'wood' ? 20 + ax : m === 'fabric' ? 23 : m === 'metal' ? 24 + ax : 27, k = (id + 1) / l;
       v[o + 3] *= k; v[o + 4] *= k; v[o + 5] *= k;
@@ -953,20 +975,21 @@
         const cx = -w / 2 + (i + .5) * w / n;
         diningChair(P.child(cx, -h / 2 + cd / 2, 0), cw, cd); diningChair(P.child(cx, h / 2 - cd / 2, 180), cw, cd);
       }
-      const y0 = -h / 2 + ty, y1 = h / 2 - ty;
-      P.slab(rrect(-w / 2, y0, w / 2, y1, 2, P.cs), T - 3, T, C.wood, .8, {rb: .5});
-      P(rect(-w / 2 + 5, y0 + 5, w / 2 - 5, y1 - 5), Math.max(1, T - 11), T - 3, C.woodDark);
-      for (const x of [-w / 2 + 5.5, w / 2 - 5.5]) for (const y of [y0 + 5.5, y1 - 5.5]) sqLeg(P, x, y, 3.6, 5.5, T - 3, C.woodDark);
+      const y0 = -h / 2 + ty, y1 = h / 2 - ty, [wt, wl] = woods(it, C.wood, C.woodDark);
+      P.slab(rrect(-w / 2, y0, w / 2, y1, 2, P.cs), T - 3, T, wt, .8, {rb: .5});
+      P(rect(-w / 2 + 5, y0 + 5, w / 2 - 5, y1 - 5), Math.max(1, T - 11), T - 3, wl);
+      for (const x of [-w / 2 + 5.5, w / 2 - 5.5]) for (const y of [y0 + 5.5, y1 - 5.5]) sqLeg(P, x, y, 3.6, 5.5, T - 3, wl);
     },
     rtable(P, w, h, it) {   // a round top on a pedestal, chairs around it
       const on = it.chairs !== false, T = Math.max(12, hgt(it, 76)), kz = (T - 3) / 73, R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = on ? R0 - c * .55 : R0, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7), cd = Math.max(c, 30);
       if (on) for (let i = 0; i < n; i++) diningChair(P.child(0, 0, i * 360 / n).child(0, -R0 + cd / 2, 0), cw, cd);
-      P.slab(ellipse(0, 0, rt, rt, P.seg(40)), T - 3, T, C.wood, .8, {rb: .5});
-      zs(P, kz).lathe([[rt * .42, 0], [rt * .42, 2], [rt * .38, 3.2], [9, 4.5], [5.5, 10], [4.5, 62], [6.5, 69], [rt * .3, 72.2], [rt * .3, 73]], C.woodDark, {seg: 24});
+      const [wt, wl] = woods(it, C.wood, C.woodDark);
+      P.slab(ellipse(0, 0, rt, rt, P.seg(40)), T - 3, T, wt, .8, {rb: .5});
+      zs(P, kz).lathe([[rt * .42, 0], [rt * .42, 2], [rt * .38, 3.2], [9, 4.5], [5.5, 10], [4.5, 62], [6.5, 69], [rt * .3, 72.2], [rt * .3, 73]], wl, {seg: 24});
     },
     desk(P, w, h, it) {   // a top on a steel frame, a monitor and keyboard, and an office chair pulled up to it
       const on = it.chairs !== false, dh = on ? h * .64 : h, y0 = -h / 2, y1 = -h / 2 + dh, top = Math.max(15, hgt(it, 76)), cw = Math.min(46, w * .4), ch = Math.min(44, h * .42), cy0 = -h / 2 + dh - ch * .35;
-      P.slab(rrect(-w / 2, y0, w / 2, y1, 1.5, P.cs), top - 2.5, top, C.wood, .8, {rb: .4});
+      P.slab(rrect(-w / 2, y0, w / 2, y1, 1.5, P.cs), top - 2.5, top, woods(it, C.wood, C.wood)[0], .8, {rb: .4});
       const lx = w / 2 - 4.5;
       for (const s of [-1, 1]) {
         for (const y of [y0 + 4.5, y1 - 4.5]) P.slab(rect(s * lx - 2, y - 2, s * lx + 2, y + 2), 0, top - 2.5, C.dark, .3);
@@ -1050,12 +1073,12 @@
       P.slab(rect(-w * .3, 1.5, w * .3, 7), 73, 76, C.steel, .4);
     },
     workbench(P, w, h, it) {   // a thick wooden top, square legs with rails, a shelf underneath and a vise on the front corner
-      const T = Math.max(12, hgt(it, 91)), lo = T > 45;
-      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), T - 6, T, C.wood, .8, {rb: .4});
-      for (const x of [-w / 2 + 6, w / 2 - 6]) for (const y of [-h / 2 + 6, h / 2 - 6]) P(rect(x - 3.5, y - 3.5, x + 3.5, y + 3.5), 0, T - 6, C.woodDark);
+      const T = Math.max(12, hgt(it, 91)), lo = T > 45, [wt, wl] = woods(it, C.wood, C.woodDark);
+      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), T - 6, T, wt, .8, {rb: .4});
+      for (const x of [-w / 2 + 6, w / 2 - 6]) for (const y of [-h / 2 + 6, h / 2 - 6]) P(rect(x - 3.5, y - 3.5, x + 3.5, y + 3.5), 0, T - 6, wl);
       if (lo) {
-        for (const x of [-w / 2 + 6, w / 2 - 6]) P(rect(x - 2, -h / 2 + 9, x + 2, h / 2 - 9), 10, 16, C.woodDark);
-        P.slab(rect(-w / 2 + 9, -h / 2 + 6, w / 2 - 9, h / 2 - 6), 16, 18.5, C.wood, .4);
+        for (const x of [-w / 2 + 6, w / 2 - 6]) P(rect(x - 2, -h / 2 + 9, x + 2, h / 2 - 9), 10, 16, wl);
+        P.slab(rect(-w / 2 + 9, -h / 2 + 6, w / 2 - 9, h / 2 - 6), 16, 18.5, wt, .4);
       }
       const vw = Math.min(24, w * .2), vx = -w / 2 + 6 + vw / 2, vz = T - 6;
       P.slab(rect(vx - vw / 2, h / 2 - 2, vx + vw / 2, h / 2 + 2), vz - 5, vz + 8, C.steel, .5);
@@ -1192,16 +1215,17 @@
       const on = it.chairs !== false, T = Math.max(12, hgt(it, 74)), r = tableRect('oval', w, h, on), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2;
       if (on) for (const c of ovalChairs(w, h)) officeChair(P.child(c.x, c.y, (c.deg + 180) % 360), c.cw, c.cd);
       if (!(a > 2 && b > 2)) return;
-      P.slab(ovalPts(a, b, P.seg(64)), T - 3.5, T, C.wood, .9, {rb: .5});
+      const [wt, wl] = woods(it, C.wood, C.woodDark);
+      P.slab(ovalPts(a, b, P.seg(64)), T - 3.5, T, wt, .9, {rb: .5});
       const px = a * .52, d = Math.max(4, b * .6), th = clamp(a * .05, 3, 7);
       for (const s of [-1, 1]) {
-        P.slab(rrect(s * px - th / 2, -d, s * px + th / 2, d, Math.min(1.5, th / 3), P.cs), 2, T - 3.5, C.woodDark, .5);
+        P.slab(rrect(s * px - th / 2, -d, s * px + th / 2, d, Math.min(1.5, th / 3), P.cs), 2, T - 3.5, wl, .5);
         P.slab(rrect(s * px - th * 1.6, -d - 4, s * px + th * 1.6, d + 4, 2, P.cs), 0, 2, C.dark, .6);
       }
-      P(rect(-px, -1.2, px, 1.2), T - 14, T - 3.5, C.woodDark);
+      P(rect(-px, -1.2, px, 1.2), T - 14, T - 3.5, wl);
     },
     napa(P, w, h, it) {   // OSP Napa (95 x 44 in, 29 in high): a racetrack top of 1.5 in laminate with a triple-groove edge, two panel legs across it and a modesty panel between them; office chairs round it
-      const on = it.chairs !== false, T = Math.max(12, hgt(it, 73.7)), r = tableRect('napa', w, h, on), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2, [lam, groove] = Object.prototype.hasOwnProperty.call(NAPA, it.style) ? NAPA[it.style] : NAPA.espresso;
+      const on = it.chairs !== false, T = Math.max(12, hgt(it, 73.7)), r = tableRect('napa', w, h, on), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2, [lam, groove] = woods(it, ...(Object.prototype.hasOwnProperty.call(NAPA, it.style) ? NAPA[it.style] : NAPA.espresso));
       if (on) for (const c of ovalChairs(w, h, 'napa')) officeChair(P.child(c.x, c.y, (c.deg + 180) % 360), c.cw, c.cd);
       if (!(a > 2 && b > 2)) return;
       const tt = Math.min(3.8, T * .25), z0 = T - tt, rr = Math.min(a, b), n = Math.max(2, Math.round(P.seg(12) / 2)), top = d => rrect(-a + d, -b + d, a - d, b - d, rr - d, n, true);
@@ -1219,8 +1243,8 @@
     },
     grandder(P, w, h, it) {   // Grandder L-shaped standing desk (63 x 55 in, 70-116 cm high): two rustic brown boards spliced at the corner on a black frame of three lifting columns, a beam under each side, feet on the floor, a keypad on the front; an office chair in the corner
       const on = it.chairs !== false, top = Math.max(15, hgt(it, 74)), {dm, rw} = ldeskArms(w, h, 'grandder'), tt = Math.min(2.5, top * .1), zt = top - tt, k = C.deskFrame;
-      const xs = w / 2 - rw;   // the splice: the long board across the back, the return down the right side
-      if (w / 2 - xs > .5 && dm > .5) { if (xs + w / 2 > .5) P.slab(rect(-w / 2, -h / 2, xs - .1, -h / 2 + dm), zt, top, C.rustic, .4, {rb: .3}); P.slab(rect(xs + .1, -h / 2, w / 2, h / 2), zt, top, C.rustic, .4, {rb: .3}); }
+      const xs = w / 2 - rw, wt = woods(it, C.rustic, C.rustic)[0];   // the splice: the long board across the back, the return down the right side
+      if (w / 2 - xs > .5 && dm > .5) { if (xs + w / 2 > .5) P.slab(rect(-w / 2, -h / 2, xs - .1, -h / 2 + dm), zt, top, wt, .4, {rb: .3}); P.slab(rect(xs + .1, -h / 2, w / 2, h / 2), zt, top, wt, .4, {rb: .3}); }
       const fz = Math.min(3, zt * .1), bz = zt - Math.min(4, zt * .15), cw = Math.min(7, rw * .2, dm * .2), cd = cw * .8, split = fz + (bz - fz) * .45;
       const legs = [[-w / 2 + Math.min(12, w * .1), -h / 2 + dm / 2, 'y', dm], [xs + rw / 2, -h / 2 + dm / 2, 'y', dm], [xs + rw / 2, h / 2 - Math.min(12, h * .1), 'x', rw]];
       for (const [x, y, ax, len] of legs) {
@@ -1240,7 +1264,7 @@
     ldesk(P, w, h, it) {   // a corner desk: a long top across the back, a return down the right side, steel legs, a monitor in the corner and a chair facing it
       const on = it.chairs !== false, top = Math.max(15, hgt(it, 76)), {dm, rw} = ldeskArms(w, h), zt = top - 2.5;
       const L = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [w / 2 - rw, h / 2], [w / 2 - rw, -h / 2 + dm], [-w / 2, -h / 2 + dm]].map(([x, y]) => ({x, y}));
-      P.slab(L, zt, top, C.wood, .6, {rb: .4});
+      P.slab(L, zt, top, woods(it, C.wood, C.wood)[0], .6, {rb: .4});
       for (const [x, y] of [[-w / 2 + 4, -h / 2 + 4], [-w / 2 + 4, -h / 2 + dm - 4], [w / 2 - 4, -h / 2 + 4], [w / 2 - 4, h / 2 - 4], [w / 2 - rw + 4, h / 2 - 4]]) P.slab(rect(x - 2.2, y - 2.2, x + 2.2, y + 2.2), 0, zt, C.dark, .3);
       if (zt > 40) { P(rect(-w / 2 + 6.5, -h / 2 + 3, w / 2 - 6.5, -h / 2 + 4.5), zt - 34, zt, C.dark); P(rect(w / 2 - 4.5, -h / 2 + 6.5, w / 2 - 3, h / 2 - 6.5), zt - 34, zt, C.dark); }   // modesty panels
       const M = P.child(w / 2 - rw * .5, -h / 2 + dm * .5, 45), mw = clamp(Math.min(rw, dm) * .95, 30, 62), mh = mw * .5625;
@@ -1251,11 +1275,11 @@
       if (on) { const k = ldeskChair(w, h); officeChair(P.child(k.x, k.y, 225), k.cw, k.cd); }
     },
     console(P, w, h, it) {   // a slim top on four slender legs, aprons front and back, and a shelf low down
-      const T = Math.max(20, hgt(it, 80)), t = Math.min(3, T * .1);
-      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), T - t, T, C.woodDark, .6, {rb: .4});
+      const T = Math.max(20, hgt(it, 80)), t = Math.min(3, T * .1), [wt] = woods(it, C.woodDark, C.woodDark);
+      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), T - t, T, wt, .6, {rb: .4});
       for (const x of [-w / 2 + 2.5, w / 2 - 2.5]) for (const y of [-h / 2 + 2.5, h / 2 - 2.5]) sqLeg(P, x, y, 2, 3, T - t, C.ink);
       for (const y of [h / 2 - 3.2, -h / 2 + 1.8]) P(rect(-w / 2 + 4, y, w / 2 - 4, y + 1.4), Math.max(1, T - t - 8), T - t, C.ink);
-      if (T > 45) P.slab(rect(-w / 2 + 3.5, -h / 2 + 3.5, w / 2 - 3.5, h / 2 - 3.5), 14, 16, C.woodDark, .4);
+      if (T > 45) P.slab(rect(-w / 2 + 3.5, -h / 2 + 3.5, w / 2 - 3.5, h / 2 - 3.5), 14, 16, wt, .4);
     },
     decor(P0, w, h, it) {   // a few quiet pieces on whatever is under them: two vases and a branch, books and a ball, or a bowl of three
       const b = +it.base || 0, st = it.style === 'books' || it.style === 'bowl' ? it.style : 'vases', N = {vases: 45, books: 20, bowl: 12}[st];
@@ -1435,8 +1459,9 @@
     vevorbench(P, w, h, it) {   // VEVOR adjustable workbench (61 x 20 in, 27.1-36 in high): a butcher-block top, a black steel apron, four legs whose lower tubes telescope (pin holes), rails at the ends, levelling feet, a power strip on the front
       const T = Math.max(14, hgt(it, 91.4)), k = C.benchBlack, tt = Math.min(3, T * .15), za = T - tt, ah = Math.min(4.5, za * .2), ox = Math.min(2.5, w * .06), oy = Math.min(1.5, h * .06);
       const x0 = -w / 2 + ox, x1 = w / 2 - ox, y0 = -h / 2 + oy, y1 = h / 2 - oy, ls = Math.min(5, (x1 - x0) * .2, (y1 - y0) * .3), li = ls * .84, at = Math.min(.8, ls * .25), zf = Math.min(3, (za - ah) * .1);
-      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), za, T, C.butcher, .35, {rb: .2});   // the top
-      if (P.fine) for (let y = -h / 2 + 4.6; y < h / 2 - 2; y += 4.6) P.quad([[-w / 2 + .4, y - .06, T + .02], [w / 2 - .4, y - .06, T + .02], [w / 2 - .4, y + .06, T + .02], [-w / 2 + .4, y + .06, T + .02]], C.butcherSeam, [0, 0, 1]);   // the seams between its strips
+      const [bt, bs] = woods(it, C.butcher, C.butcherSeam);
+      P.slab(rect(-w / 2, -h / 2, w / 2, h / 2), za, T, bt, .35, {rb: .2});   // the top
+      if (P.fine && bs !== bt) for (let y = -h / 2 + 4.6; y < h / 2 - 2; y += 4.6) P.quad([[-w / 2 + .4, y - .06, T + .02], [w / 2 - .4, y - .06, T + .02], [w / 2 - .4, y + .06, T + .02], [-w / 2 + .4, y + .06, T + .02]], bs, [0, 0, 1]);   // the seams between its strips
       const zA = za - ah;   // the apron: steel angle round the underside, front, back and ends
       P(rect(x0, y1 - at, x1, y1), zA, za, k); P(rect(x0, y0, x1, y0 + at), zA, za, k);
       P(rect(x0, y0 + at, x0 + at, y1 - at), zA, za, k); P(rect(x1 - at, y0 + at, x1, y1 - at), zA, za, k);
@@ -1681,8 +1706,14 @@
       if ((op.type === 'door' || op.type === 'door2') && op.id && trim.count > tr0) doorRanges.push({id: String(op.id), s0: tr0, s1: trim.count});   // its leaves, casings and handles
     }
     const wallEnd = solid.count;   // everything so far is wall (and the wall above and below openings); room floors next
+    const FLOOR_ID = {wood: 28, carpet: 30, tile: 31, concrete: 32};
     for (const r of model.rooms || []) {
-      if (!flat(solid, r.pts, .6, floorColor(r.color))) { skipped++; continue; }
+      const fid = Object.prototype.hasOwnProperty.call(FLOOR_ID, r.floor) ? FLOOR_ID[r.floor] : 0, f0 = solid.v.length / 10;
+      if (!flat(solid, r.pts, .6, fid ? hex(r.color) : floorColor(r.color))) { skipped++; continue; }
+      if (fid) {   // wood boards run the long way of the room
+        const xs = r.pts.map(q => q.x), ys = r.pts.map(q => q.y);
+        tagId(solid, f0, fid === 28 && Math.max(...xs) - Math.min(...xs) < Math.max(...ys) - Math.min(...ys) ? 29 : fid);
+      }
       if (r.label && isFinite(r.label.x) && isFinite(r.label.y)) labels.push({name: String(r.name || ''), x: r.label.x, y: r.label.y});
     }
     const floorEnd = solid.count;
@@ -1698,10 +1729,12 @@
       const xf = p => ({x: it.x + p.x * fl * cs - p.y * sn, y: it.y + p.x * fl * sn + p.y * cs});
       const ctx = {solid, glass, shade, xf, q, base: Math.max(0, num(it.base, 0)), foot: [], pad: null, skipped: 0, locked: false};
       const s0 = solid.count;
+      MATX = null;
       try {
         if (it.type === 'graphic') wallGraphic(it, xf, model, solid, gfxFaces, gfxDefs);
         else { f(makeKit(ctx), it.w, it.h, it, clamp(num(it.ceil, defH), 50, 2000)); finishItem(ctx, it); }
       } catch (e) { skipped++; }
+      MATX = null;
       if (solid.count > s0) itemRanges.push({id: it.id, i: itemRanges.length, s0, s1: solid.count});
       skipped += ctx.skipped;
     }
@@ -2253,13 +2286,29 @@
     'mix(mix(h3(i+vec3(0.0,0.0,1.0)),h3(i+vec3(1.0,0.0,1.0)),f.x),mix(h3(i+vec3(0.0,1.0,1.0)),h3(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}' +
     'vec3 gdir(float a,vec3 n){if(a>0.5&&a<1.5)return vec3(0.0,1.0,0.0);if(abs(n.y)<0.5)return normalize(vec3(-n.z,0.0,n.x));return a<0.5?vec3(1.0,0.0,0.0):vec3(0.0,0.0,1.0);}' +   // upright parts run up; otherwise along each side face, and along the part on its top
     'vec3 gq(vec3 p,vec3 g){vec3 u=abs(g.y)>0.9?vec3(1.0,0.0,0.0):vec3(0.0,1.0,0.0);vec3 a=normalize(cross(g,u));return vec3(dot(p,g),dot(p,a),dot(p,cross(g,a)));}' +
-    'vec3 mat(vec3 c,vec3 n){float m=vPat-20.0;vec3 p=vW;float px=length(fwidth(p));' +
-    'if(m<2.5){vec3 q=gq(p,gdir(m,n));' +   // wood: q.x runs along the grain
+    'float wg(vec3 q,float px){' +   // wood: q.x runs along the grain
     'float w=vn(q*vec3(0.02,0.45,0.45))*1.6+vn(q*vec3(0.006,0.09,0.09))*4.0;' +
     'float r=fract(length(q.yz*vec2(0.6,1.0)+vec2(41.0,17.0))*0.42+w*0.45);' +   // growth rings, cut through and warped
     'float ring=smoothstep(0.0,0.18,r)*smoothstep(1.0,0.5,r);float fine=vn(q*vec3(0.05,2.6,2.6));' +
     'float tone=vn(q*vec3(0.004,0.03,0.03))-0.5;' +
-    'float k=1.0+(0.13*ring-0.075)*(1.0-smoothstep(1.2,4.0,px))+(0.07-0.12*fine)*(1.0-smoothstep(0.25,0.7,px))+0.08*tone;return c*k;}' +
+    'return 1.0+(0.13*ring-0.075)*(1.0-smoothstep(1.2,4.0,px))+(0.07-0.12*fine)*(1.0-smoothstep(0.25,0.7,px))+0.08*tone;}' +
+    'vec3 flr(vec3 c,float m,vec3 p,float px){vec2 t=p.xz;' +   // floors
+    'if(m<9.5){vec2 q=m<8.5?t:t.yx;float r=floor(q.y/18.0),u=q.x+hsh(vec2(r,5.0))*120.0,b=floor(u/120.0);' +   // wood: boards 18 cm wide and 120 long, their ends staggered, each its own shade
+    'float fu=fwidth(u),fv=fwidth(q.y),far=smoothstep(1.5,5.0,max(fu,fv));' +
+    'float sm=max(lns(q.y,18.0,0.35,fv),lns(u,120.0,0.35,fu));float k=(hsh(vec2(r,b))-0.5)*0.2*(1.0-0.5*far);' +
+    'vec3 g=c*wg(vec3(u,p.y+hsh(vec2(b,r+3.0))*60.0,q.y-r*18.0+hsh(vec2(r,b+7.0))*40.0),px)*(1.0+k);return mix(g,c*0.5,sm);}' +
+    'if(m<10.5){float s=vn(p*1.6)-0.5,s2=vn(p*0.3)-0.5,s3=vn(p*0.04)-0.5;' +   // carpet: a pile, and a soft mottle
+    'return c*(1.0+0.16*s*(1.0-smoothstep(0.15,0.5,px))+0.07*s2*(1.0-smoothstep(0.8,2.0,px))+0.05*s3);}' +
+    'if(m<11.5){float fx=fwidth(t.x),fz=fwidth(t.y);float g=max(lns(t.x,30.0,0.5,fx),lns(t.y,30.0,0.5,fz));' +   // tiles: 30 cm, with grout lines
+    'float k=(hsh(floor(t/30.0))-0.5)*0.05+0.02*(vn(p*0.04)-0.5);float lum=dot(c,vec3(0.3,0.59,0.11));' +
+    'return mix(c*(1.0+k),lum>0.6?c*0.78:mix(c,vec3(0.82),0.45),g);}' +
+    'vec3 r=vec3(p.x*0.8+p.z*0.6,p.y,p.z*0.8-p.x*0.6);' +   // concrete: soft clouds, fine flecks and saw-cut joints every 3 m (the noise turned off the grid)
+    'float s=vn(r*0.012)-0.5,s1=vn(r*0.045+vec3(3.1))-0.5,s2=vn(r*0.9)-0.5,sp=smoothstep(0.8,0.86,vn(r*2.3+vec3(7.0))),fd=1.0-smoothstep(0.3,0.8,px);' +
+    'float j=max(lns(t.x,300.0,0.6,fwidth(t.x)),lns(t.y,300.0,0.6,fwidth(t.y)));' +
+    'return mix(c*(1.0+0.08*s+0.03*s1+0.03*s2*fd-0.06*sp*fd),c*0.7,j);}' +
+    'vec3 mat(vec3 c,vec3 n){float m=vPat-20.0;vec3 p=vW;float px=length(fwidth(p));' +
+    'if(m>7.5)return flr(c,m,p,px);' +
+    'if(m<2.5)return c*wg(gq(p,gdir(m,n)),px);' +
     'if(m<3.5){vec3 a=abs(n);vec2 t=a.x>a.y&&a.x>a.z?p.yz:a.y>a.z?p.xz:p.xy;' +   // fabric: a fine weave, a soft mottle
     'float wv=sin(t.x*5.5)*sin(t.y*5.5);float mt=vn(p*0.3)-0.5;float sl=vn(vec3(t*1.4,0.0))-0.5;' +
     'return c*(1.0+0.05*wv*(1.0-smoothstep(0.12,0.35,px))+0.05*sl*(1.0-smoothstep(0.4,1.0,px))+0.045*mt);}' +

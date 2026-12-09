@@ -647,6 +647,21 @@ const decorStyle = v => DECOR_H[v] ? v : 'vases';
 /* the OSP Napa comes in three laminates (it.style) and two sizes of top: 8 ft (95 x 44 in, seats 8) and 6 ft (71 x 35 in, seats 6) */
 const NAPA_FINS = [['espresso', 'Espresso'], ['mahogany', 'Mahogany'], ['walnut', 'Urban Walnut']], NAPA_SIZES = [['8 ft', [241.3, 111.8], [95, 44]], ['6 ft', [180.3, 88.9], [71, 35]]];
 const napaFin = v => NAPA_FINS.some(([k]) => k === v) ? v : 'espresso';
+/* tables and desks can take a finish of their own: a colour for the top (and the wooden legs of an all-wood table), with or without the wood grain.
+   Wood tones turn the grain on, paints turn it off; the checkbox decides in the end */
+const TOP_TYPES = new Set(['table', 'rtable', 'desk', 'oval', 'ldesk', 'grandder', 'console', 'workbench', 'vevorbench', 'napa']);
+const TOP_WOODS = [['#c49a6c', 'Oak'], ['#e0c39b', 'Maple'], ['#9b5d3d', 'Cherry'], ['#6e4b33', 'Walnut'], ['#3f2d24', 'Espresso']];
+const TOP_PAINTS = [['#f4f3ef', 'White'], ['#c3c6c8', 'Light grey'], ['#5b6066', 'Grey'], ['#26282b', 'Black'], ['#8fa38c', 'Sage'], ['#3e5170', 'Navy']];
+/* floors: a plain colour (the room's colour, as before), or wood, carpet, tile or concrete in a colour of its own */
+const FLOORS = [['', 'Plain colour'], ['wood', 'Wood'], ['carpet', 'Carpet'], ['tile', 'Tile'], ['concrete', 'Concrete']];
+const FLOOR_COLORS = {
+  wood: [['#c49a6c', 'Oak'], ['#e0c39b', 'Maple'], ['#9b5d3d', 'Cherry'], ['#6e4b33', 'Walnut'], ['#a59c8e', 'Grey oak'], ['#4a3427', 'Dark oak']],
+  carpet: [['#8e9196', 'Grey'], ['#4b4f55', 'Charcoal'], ['#cbbfa8', 'Beige'], ['#3d4b64', 'Navy'], ['#6f7a5c', 'Moss'], ['#7b3d42', 'Burgundy']],
+  tile: [['#eeede8', 'White'], ['#d3d3ce', 'Light grey'], ['#d8cab3', 'Travertine'], ['#6d7277', 'Slate'], ['#34373b', 'Black'], ['#b5704f', 'Terracotta']],
+  concrete: [['#b8b7b1', 'Light'], ['#9b9a95', 'Grey'], ['#77777a', 'Dark'], ['#a9a090', 'Warm']]};
+const floorType = v => typeof v === 'string' && Object.prototype.hasOwnProperty.call(FLOOR_COLORS, v) ? v : '';
+const roomFill = r => r.floor ? (/^#[0-9a-f]{6}$/i.test(r.floorColor || '') ? r.floorColor : FLOOR_COLORS[r.floor][0][0]) : r.color;   // what the floor looks like
+const plankAlongX = pts => { const xs = pts.map(q => q.x), ys = pts.map(q => q.y); return Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys); };   // boards run the long way
 const screenPos = v => v === 'up' ? 'up' : 'down';   // a projector screen, pulled down or rolled up into its case (kept in .style)
 function napaTop(it) { const r = tableRect('napa', it.w, it.h, hasChairs(it)); return [r.x1 - r.x0, r.y1 - r.y0]; }
 function setNapaSize(it, top) {   // a new top, keeping its middle where it is and the chairs as they are
@@ -1312,18 +1327,18 @@ const SYM = {
     return C(0, 0, rp, 'symD') + leaves.map(([a, r1, wd]) => leaf(a, R * .06, r1, wd)).join('');
   },
   table(w, h, it) {
-    if (it && it.chairs === false) return R(-w / 2, -h / 2, w, h, 'sym', 3);
+    if (it && it.chairs === false) return R(-w / 2, -h / 2, w, h, 'sym symTop', 3);
     const c = Math.min(42, h * .28), ty = c * .55, n = Math.max(1, Math.floor((w - 20) / 60)), cw = Math.min(44, (w - 20) / n - 8); let s = '';
     for (let i = 0; i < n; i++) { const cx = -w / 2 + (i + .5) * w / n; s += R(cx - cw / 2, -h / 2, cw, c, 'sym', 5) + R(cx - cw / 2, h / 2 - c, cw, c, 'sym', 5); }
-    return s + R(-w / 2, -h / 2 + ty, w, h - 2 * ty, 'sym', 3);
+    return s + R(-w / 2, -h / 2 + ty, w, h - 2 * ty, 'sym symTop', 3);
   },
   rtable(w, h, it) {
-    if (it && it.chairs === false) return C(0, 0, Math.min(w, h) / 2);
+    if (it && it.chairs === false) return C(0, 0, Math.min(w, h) / 2, 'sym symTop');
     const R0 = Math.min(w, h) / 2, c = Math.min(40, R0 * .42), rt = R0 - c * .55, n = Math.max(3, Math.min(8, Math.round(2 * Math.PI * rt / 60))), cw = Math.min(42, 2 * Math.PI * rt / n * .7); let s = '';
     for (let i = 0; i < n; i++) s += `<g transform="rotate(${f(i * 360 / n)})">${R(-cw / 2, -R0, cw, c, 'sym', 5)}</g>`;
-    return s + C(0, 0, rt);
+    return s + C(0, 0, rt, 'sym symTop');
   },
-  desk(w, h, it) { if (it && it.chairs === false) return R(-w / 2, -h / 2, w, h, 'sym', 2); const dh = h * .64, cw = Math.min(46, w * .4), ch = Math.min(44, h * .42); return R(-cw / 2, -h / 2 + dh - ch * .35, cw, ch, 'sym', 8) + R(-w / 2, -h / 2, w, dh, 'sym', 2); },
+  desk(w, h, it) { if (it && it.chairs === false) return R(-w / 2, -h / 2, w, h, 'sym symTop', 2); const dh = h * .64, cw = Math.min(46, w * .4), ch = Math.min(44, h * .42); return R(-cw / 2, -h / 2 + dh - ch * .35, cw, ch, 'sym', 8) + R(-w / 2, -h / 2, w, dh, 'sym symTop', 2); },
   wardrobe(w, h) {
     let d = ''; const n = Math.max(2, Math.floor(w / 14));
     for (let i = 1; i < n; i++) { const x = -w / 2 + i * w / n; d += M(x - 3, -h * .32) + Lt(x + 3, h * .32); }
@@ -1347,7 +1362,7 @@ const SYM = {
   },
   workbench(w, h) {   // planked top with a vise on the front corner
     const vw = Math.min(24, w * .2);
-    return R(-w / 2, -h / 2, w, h, 'sym', 1.5) + Pt([1, 2, 3].map(i => M(-w / 2 + 3, -h / 2 + h * i / 4) + `H${f(w / 2 - 3)}`).join(''), 'symT')
+    return R(-w / 2, -h / 2, w, h, 'sym symTop', 1.5) + Pt([1, 2, 3].map(i => M(-w / 2 + 3, -h / 2 + h * i / 4) + `H${f(w / 2 - 3)}`).join(''), 'symT')
       + R(-w / 2 + 6, h / 2 - 5, vw, 11, 'symB', 1.5) + Pt(M(-w / 2 + 6 + vw / 2, h / 2 + 6) + `V${f(h / 2 + 10)}`, 'symL');
   },
   filecab(w, h) {   // the drawer front and its handle face the room
@@ -1379,29 +1394,29 @@ const SYM = {
     const on = !it || it.chairs !== false, r = tableRect('oval', w, h, on), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2;
     let s = '';
     if (on) for (const c of ovalChairs(w, h)) s += `<g transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(c.deg)})">${chairSym(c.cw, c.cd)}</g>`;
-    return s + Pt('M' + ovalPts(a, b, 64).map(p => f(p.x) + ' ' + f(p.y)).join('L') + 'Z', 'sym');
+    return s + Pt('M' + ovalPts(a, b, 64).map(p => f(p.x) + ' ' + f(p.y)).join('L') + 'Z', 'sym symTop');
   },
   napa(w, h, it) {   // a racetrack top (straight sides, round ends) with its two panel legs dashed under it; office chairs along the sides and one at each end
     const on = !it || it.chairs !== false, r = tableRect('napa', w, h, on), a = (r.x1 - r.x0) / 2, b = (r.y1 - r.y0) / 2, px = a * .5, d = b * .62;
     let s = '';
     if (on) for (const c of ovalChairs(w, h, 'napa')) s += `<g transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f(c.deg)})">${chairSym(c.cw, c.cd)}</g>`;
-    return s + R(-a, -b, 2 * a, 2 * b, 'sym', Math.min(a, b)) + Pt([-1, 1].map(k => M(k * px, -d) + `V${f(d)}`).join(''), 'symD');
+    return s + R(-a, -b, 2 * a, 2 * b, 'sym symTop', Math.min(a, b)) + Pt([-1, 1].map(k => M(k * px, -d) + `V${f(d)}`).join(''), 'symD');
   },
   grandder(w, h, it) {   // the Grandder standing desk: an L of two boards spliced at the corner (the seam dashed), its chair in the corner of the L
     const {dm, rw} = ldeskArms(w, h, 'grandder'), L = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [w / 2 - rw, h / 2], [w / 2 - rw, -h / 2 + dm], [-w / 2, -h / 2 + dm]];
-    let s = Pt('M' + L.map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z', 'sym') + Pt(M(w / 2 - rw, -h / 2) + `V${f(-h / 2 + dm)}`, 'symD');
+    let s = Pt('M' + L.map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z', 'sym symTop') + Pt(M(w / 2 - rw, -h / 2) + `V${f(-h / 2 + dm)}`, 'symD');
     if (!it || it.chairs !== false) { const k = ldeskChair(w, h, 'grandder'); s += `<g transform="translate(${f(k.x)} ${f(k.y)}) rotate(45)">${chairSym(k.cw, k.cd)}</g>`; }
     return s;
   },
   ldesk(w, h, it) {   // a long top across the back and a return down the right side (Mirror puts it on the left); the chair in the corner
     const {dm, rw} = ldeskArms(w, h), L = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [w / 2 - rw, h / 2], [w / 2 - rw, -h / 2 + dm], [-w / 2, -h / 2 + dm]];
-    let s = Pt('M' + L.map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z', 'sym');
+    let s = Pt('M' + L.map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z', 'sym symTop');
     s += `<g transform="translate(${f(w / 2 - rw * .5)} ${f(-h / 2 + dm * .5)}) rotate(45)">${R(-Math.min(27, rw * .45), -3, Math.min(54, rw * .9), 3, 'symF', 1)}</g>`;   // the monitor, turned to the chair
     if (!it || it.chairs !== false) { const k = ldeskChair(w, h); s += `<g transform="translate(${f(k.x)} ${f(k.y)}) rotate(45)">${chairSym(k.cw, k.cd)}</g>`; }
     return s;
   },
   console(w, h) {   // a slim top; the shelf below shows as a line just inside it
-    return R(-w / 2, -h / 2, w, h, 'sym', 1.5) + Pt(M(-w / 2 + 3, h / 2 - 3) + `H${f(w / 2 - 3)}`, 'symT');
+    return R(-w / 2, -h / 2, w, h, 'sym symTop', 1.5) + Pt(M(-w / 2 + 3, h / 2 - 3) + `H${f(w / 2 - 3)}`, 'symT');
   },
   decor(w, h, it) {   // seen from above: two vases and a branch, a stack of books and a ball, or a bowl of three
     const st = decorStyle(it && it.style), m = Math.min(w, h);
@@ -1457,7 +1472,7 @@ const SYM = {
   vevorbench(w, h) {   // the butcher-block top, its strips running the length, and the power strip on the front by the right end
     const n = clamp(Math.round(h / 5.6), 2, 60), sl = Math.min(32, w * .3), x1 = w / 2 - Math.min(2.5, w * .06) - Math.min(8, w * .06);
     let d = ''; for (let i = 1; i < n; i++) d += M(-w / 2 + 1, -h / 2 + i * h / n) + `H${f(w / 2 - 1)}`;
-    return R(-w / 2, -h / 2, w, h, 'sym', .8) + Pt(d, 'symT') + R(x1 - sl, h / 2 - .5, sl, Math.min(2.5, h * .07), 'symF', .6);
+    return R(-w / 2, -h / 2, w, h, 'sym symTop', .8) + Pt(d, 'symT') + R(x1 - sl, h / 2 - .5, sl, Math.min(2.5, h * .07), 'symF', .6);
   },
   alex(w, h) {   // the top; the drawer fronts face the room
     return R(-w / 2, -h / 2, w, h, 'sym', .8) + Pt(M(-w / 2 + Math.min(1.8, w * .08), h / 2 - Math.min(1.8, h * .06)) + `H${f(w / 2 - Math.min(1.8, w * .08))}`, 'symT');
@@ -1645,7 +1660,9 @@ function normalizeDoc(src) {
   }
   for (const r of objs(d.rooms)) {
     const pts = objs(r.pts).map(p => P(X(p.x), X(p.y))); if (pts.length < 3) continue;
-    out.rooms.push({id: take(r.id, 'r'), name: String(r.name ?? 'Room').slice(0, 80), color: /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ROOM_COLORS[0][0], pts, lx: X(r.lx), ly: X(r.ly), ceiling: pos(r.ceiling)});
+    const nr = {id: take(r.id, 'r'), name: String(r.name ?? 'Room').slice(0, 80), color: /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ROOM_COLORS[0][0], pts, lx: X(r.lx), ly: X(r.ly), ceiling: pos(r.ceiling)};
+    const fl = floorType(r.floor); if (fl) { nr.floor = fl; if (hexOk(r.floorColor)) nr.floorColor = r.floorColor.toLowerCase(); }
+    out.rooms.push(nr);
   }
   for (const it of objs(d.items)) {
     if (!Object.prototype.hasOwnProperty.call(LIB, it.type) || LIB[it.type].op) continue;   // only real object types (not a name every object has, like "constructor")
@@ -1657,6 +1674,7 @@ function normalizeDoc(src) {
     if (LIB[it.type].chairs) ni.chairs = it.chairs !== false;   // drawings from before had them all with chairs
     if (it.type === 'decor') ni.style = decorStyle(it.style);
     if (it.type === 'napa') ni.style = napaFin(it.style);
+    if (TOP_TYPES.has(it.type)) { if (hexOk(it.top)) ni.top = it.top.toLowerCase(); if (it.grain === false) ni.grain = false; }
     if (it.type === 'projscreen') ni.style = screenPos(it.style);
     if (it.type === 'custom') Object.assign(ni, customFields(it));
     if (!LIB[it.type].person && it.type in OBJ_H && it.type !== 'graphic') { const v = pos(it.height); if (v !== null) ni.height = Math.min(v, OBJ_LIMITS.height.max); else if (it.type === 'custom') ni.height = 60; }
@@ -1794,10 +1812,11 @@ function svgCSS(ui = 1) {
 .symE{fill:#fff;stroke:#2e333a;stroke-width:${k(1.1)};stroke-dasharray:${k(5)} ${k(3)};vector-effect:non-scaling-stroke}
 .symU{stroke:#2e333a;stroke-width:${k(1.15)};vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .it.sel .symE,.it.sel .symU{stroke:${ACC}}.it.hov .symE,.it.hov .symU{stroke:#5d6875}
+.floorp{pointer-events:none}
 .room.sel{stroke:${ACC};stroke-width:${k(2)};stroke-dasharray:${k(7)} ${k(5)};vector-effect:non-scaling-stroke}
 .room.hov{stroke:#9aa6b2;stroke-width:${k(1.2)};stroke-dasharray:${k(5)} ${k(4)};vector-effect:non-scaling-stroke}
 .sym,.symB,.symC{stroke:#2e333a;stroke-width:${k(1.15)};vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.sym{fill:#fff}.symB{fill:#f0eee9}.symC{fill:#efeee9}
+.sym{fill:#fff}.symB{fill:#f0eee9}.symC{fill:#efeee9}.it.tc .symTop{fill:var(--tc)}
 .symL,.symA,.symT,.symD{fill:none;stroke:#2e333a;stroke-width:${k(1)};vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
 .symA{stroke-width:${k(1.4)}}.symT{stroke:#8c929b;stroke-width:${k(.85)}}.symD{stroke:#8c929b;stroke-dasharray:${k(4)} ${k(3)}}
 .symF{fill:#2e333a}.symH{fill:#8b9099;stroke:#2e333a;stroke-width:${k(1)};vector-effect:non-scaling-stroke}
@@ -1842,20 +1861,43 @@ text{font-family:${FONT};paint-order:stroke;stroke:rgba(255,255,255,.92);stroke-
 
 function wallsCenter(d) { let x = 0, y = 0, n = 0; d.walls.forEach(w => { x += w.x1 + w.x2; y += w.y1 + w.y2; n += 2; }); return n ? P(x / n, y / n) : P(0, 0); }
 
+let floorSeq = 0;
 function roomsSVG(d, o) {
-  let s = '';
-  for (const r of d.rooms) {
-    const cls = o.sel.has(r.id) ? ' sel' : (o.hover === r.id ? ' hov' : '');
-    s += `<path class="room${cls}" fill="${o.lay && o.lay.colors === false ? 'none' : r.color}" d="M${r.pts.map(p => f(p.x) + ' ' + f(p.y)).join('L')}Z"/>`;
-  }
-  return s;
+  let s = '', defs = '';
+  const bw = o.lay && o.lay.colors === false, sq = ++floorSeq;
+  d.rooms.forEach((r, i) => {
+    const cls = o.sel.has(r.id) ? ' sel' : (o.hover === r.id ? ' hov' : ''), fill = roomFill(r), pd = `M${r.pts.map(p => f(p.x) + ' ' + f(p.y)).join('L')}Z`;
+    s += `<path class="room${cls}" fill="${bw ? 'none' : fill}" d="${pd}"/>`;
+    const pat = r.floor && floorPatternDef(`fp${sq}-${i}`, r.floor, bw ? '#ffffff' : fill, plankAlongX(r.pts), o);
+    if (pat) { defs += pat; s += `<path class="floorp" fill="url(#fp${sq}-${i})" d="${pd}"/>`; }
+  });
+  return (defs ? `<defs>${defs}</defs>` : '') + s;
 }
-function itemSVG(it, cls = '') {
-  const S = SYM[it.type] || SYM.box;
-  return `<g class="it${cls}" transform="translate(${f(it.x)} ${f(it.y)}) rotate(${f(it.rot || 0)})${it.flip ? ' scale(-1 1)' : ''}">${S(it.w, it.h, it)}</g>`;
+/* a floor's pattern on the plan: boards with staggered ends, a carpet's pile, a tile grid or a concrete slab's joints, in drawing units
+   with lines a fixed width on screen; dark lines on a light floor, light on a dark one */
+function floorPatternDef(id, type, col, alongX, o) {
+  const f = n => +n.toFixed(3), lw = o.px(.6), st = isDarkHex(col) ? 'rgba(255,255,255,.42)' : 'rgba(28,32,38,.3)', line = (d, w = lw) => `<path d="${d}" fill="none" stroke="${st}" stroke-width="${f(w)}"/>`;
+  const sc = lw / .6;   // drawing units to a screen pixel
+  let w, h, body;
+  if (type === 'wood') {   // 18 cm boards, 120 long, each row's ends a third along from the last
+    if (18 / sc < 2.5) return '';   // too fine to show
+    w = 120; h = 54; body = line('M0 0H120M0 18H120M0 36H120M0 54H120M0 0V18M120 0V18M80 18V36M40 36V54');
+  } else if (type === 'tile') {
+    if (30 / sc < 3) return '';
+    w = h = 30; body = line('M0 0H30M0 30H30M0 0V30M30 0V30');
+  } else if (type === 'concrete') {   // saw-cut joints every 3 m and a few flecks
+    w = h = 300; body = line('M0 0H300M0 300H300M0 0V300M300 0V300', lw * 1.2) + [[40, 70], [130, 30], [210, 160], [90, 220], [250, 250], [170, 110]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${f(lw * 1.4)}" fill="${st}"/>`).join('');
+  } else if (type === 'carpet') {   // a fine stipple, the same size on screen at any zoom
+    w = h = sc * 6; const r = lw * .9; body = `<circle cx="0" cy="0" r="${f(r)}" fill="${st}"/><circle cx="${f(w)}" cy="0" r="${f(r)}" fill="${st}"/><circle cx="0" cy="${f(h)}" r="${f(r)}" fill="${st}"/><circle cx="${f(w)}" cy="${f(h)}" r="${f(r)}" fill="${st}"/><circle cx="${f(w / 2)}" cy="${f(h / 2)}" r="${f(r)}" fill="${st}"/>`;
+  } else return '';
+  return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${f(w)}" height="${f(h)}"${type === 'wood' && !alongX ? ' patternTransform="rotate(90)"' : ''}>${body}</pattern>`;
+}
+function itemSVG(it, cls = '', o = null) {
+  const S = SYM[it.type] || SYM.box, tc = TOP_TYPES.has(it.type) && hexOk(it.top) && !(o && o.lay && o.lay.colors === false);
+  return `<g class="it${cls}${tc ? ' tc' : ''}"${tc ? ` style="--tc:${it.top}"` : ''} transform="translate(${f(it.x)} ${f(it.y)}) rotate(${f(it.rot || 0)})${it.flip ? ' scale(-1 1)' : ''}">${S(it.w, it.h, it)}</g>`;
 }
 const showItem = (it, o) => { const c = LIB[it.type] ? LIB[it.type].cat : 3; return !(o.lay && ((o.lay.furniture === false && isFurnCat(c)) || (o.lay.people === false && c === 4))); };
-function itemsSVG(d, o) { return d.items.filter(it => showItem(it, o)).map(it => itemSVG(it, o.sel.has(it.id) ? ' sel' : (o.hover === it.id ? ' hov' : ''))).join(''); }
+function itemsSVG(d, o) { return d.items.filter(it => showItem(it, o)).map(it => itemSVG(it, o.sel.has(it.id) ? ' sel' : (o.hover === it.id ? ' hov' : ''), o)).join(''); }
 function wallsSVG(d, o, jm) {
   let all = '', top = '';
   const groups = new Map();   // sides of walls with a finish, grouped by colour and pattern
@@ -3055,10 +3097,12 @@ window.addEventListener('keydown', e => {
       else if (draft?.type === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; requestRender(); }
       else if (draft) { draft = null; requestRender(); }
       else deleteSel(); return;
-    case 'ArrowLeft': e.preventDefault(); nudge(-step, 0); return;
-    case 'ArrowRight': e.preventDefault(); nudge(step, 0); return;
-    case 'ArrowUp': e.preventDefault(); nudge(0, -step); return;
-    case 'ArrowDown': e.preventDefault(); nudge(0, step); return;
+    case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': {   // with nothing selected (or Space held, or the Pan tool), the arrows pan the plan
+      e.preventDefault();
+      if (!sel.size || spaceDown || tool === 'pan') { if (!e.repeat) keyPan(e.key, e.shiftKey); return; }
+      if (e.key === 'ArrowLeft') nudge(-step, 0); else if (e.key === 'ArrowRight') nudge(step, 0); else if (e.key === 'ArrowUp') nudge(0, -step); else nudge(0, step);
+      return;
+    }
     case '?': showHelp(); return;
     case '+': case '=': zoomAt(P(svgSize().w / 2, svgSize().h / 2), 1.25); return;
     case '-': case '_': zoomAt(P(svgSize().w / 2, svgSize().h / 2), .8); return;
@@ -3078,12 +3122,30 @@ window.addEventListener('keydown', e => {
     case 'g': prefs.grid = !prefs.grid; savePrefs(); renderPanel(); requestRender(); break;
   }
 });
+/* panning with the keys: a tap moves the plan a step, holding glides it until the key comes up (Shift for faster) */
+const PAN_KEYS = {ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}, panHeld = new Map();
+let panRaf = 0, panLast = 0;
+function keyPan(key, fast) {
+  const [dx, dy] = PAN_KEYS[key], st = fast ? 240 : 60;
+  view.tx += dx * st; view.ty += dy * st; requestRender();
+  panHeld.set(key, performance.now());
+  if (!panRaf) { panLast = performance.now(); panRaf = requestAnimationFrame(panTick); }
+}
+function panTick(t) {
+  panRaf = 0; if (!panHeld.size) return;
+  const dt = Math.min(.05, Math.max(0, (t - panLast) / 1000)); panLast = t;
+  const v = shiftDown ? 1800 : 650; let mx = 0, my = 0;
+  for (const [k, t0] of panHeld) if (t - t0 > 220) { mx += PAN_KEYS[k][0]; my += PAN_KEYS[k][1]; }   // after a moment, it glides
+  if (mx || my) { const l = Math.hypot(mx, my); view.tx += mx / l * v * dt; view.ty += my / l * v * dt; render(); }
+  panRaf = requestAnimationFrame(panTick);
+}
 window.addEventListener('keyup', e => {
+  if (PAN_KEYS[e.key]) panHeld.delete(e.key);
   if (e.key === 'Shift') { shiftDown = false; if (tool === 'paint') { requestRender(); if (v3d) show3DPaintTarget(); } }
   if (e.key === 'Alt') { altDown = false; if (!drag) { cur.snap = snapFor(cur.wp); updateGhost(); requestRender(); } else { dragMove(e); requestRender(); } }
   if (e.key === ' ') { spaceDown = false; setCursor(); }
 });
-window.addEventListener('blur', () => { shiftDown = altDown = spaceDown = false; setCursor(); });
+window.addEventListener('blur', () => { shiftDown = altDown = spaceDown = false; panHeld.clear(); setCursor(); });
 window.addEventListener('resize', () => requestRender());
 
 /* ================= tools & library UI ================= */
@@ -3311,7 +3373,7 @@ function updateHint() {
   const one = sel.size === 1 ? byId([...sel][0]) : null;
   switch (tool) {
     case 'select':
-      if (!sel.size) s = 'Click to select, drag on empty space to box-select. Click a wall’s length to change it. Scroll to zoom; hold Space or the middle button and drag to pan.';
+      if (!sel.size) s = 'Click to select, drag on empty space to box-select. Click a wall’s length to change it. Scroll to zoom; hold Space or the middle button and drag, or use the arrow keys, to pan.';
       else if (one && one.id[0] === 'w') s = 'Drag to slide the wall; walls joined at its corners stretch to follow. Click its length (or press Enter) to type a new one. Delete removes it.';
       else if (one && one.id[0] === 'o') s = 'Drag along the wall, or onto another wall. Drag the square ends to resize. F flips the swing, Shift+F the hinge side.' + (hasState(one) ? ' Set it open, half open or closed in the panel.' : '');
       else if (one && one.id[0] === 'i' && isPerson(byId(one.id)?.type)) s = 'Drag to move. Q and E turn them 90° (Shift for 15°), F mirrors, Ctrl+D duplicates. Set their height in the panel.';
@@ -3338,7 +3400,7 @@ function updateHint() {
       : (touch ? '3D: drag to turn, pinch to zoom, two fingers to move, double-tap to zoom in on a spot. Walk lets you walk through the rooms.'
         : '3D: drag to turn, right-drag or Shift-drag to move, scroll to zoom toward the pointer, double-click to zoom in on a spot. Walk lets you walk through the rooms.');
   }
-  if (penMode) s = s.replace(/^Click/, 'Tap').replace(/\bclick/g, 'tap').replace(/ Scroll to zoom; hold Space or the middle button and drag to pan\./, ' Pan with one finger, pinch to zoom.');
+  if (penMode) s = s.replace(/^Click/, 'Tap').replace(/\bclick/g, 'tap').replace(/ Scroll to zoom; hold Space or the middle button and drag, or use the arrow keys, to pan\./, ' Pan with one finger, pinch to zoom.');
   if (penMode && tool === 'wall') s = draft ? 'Tap the next corner, or drag the pencil to draw a wall. Tap Finish when you are done.' : 'Tap or press and drag with the pencil to draw walls. Tap a wall’s length to change it. Fingers pan and zoom.';
   if (penMode && tool === 'dim' && draft && !draft.b) s = 'Tap the second point, or drag from the first point to it.';
   if (penMode && tool === 'dim' && draft && draft.b) s = 'Tap where the dimension line should sit.';
@@ -3407,7 +3469,7 @@ function panelDoc(p) {
     stat('Doors and windows', String(doc.openings.length)), stat('Objects', String(doc.items.filter(it => !isPerson(it.type)).length)),
     doc.items.some(it => isPerson(it.type)) ? stat('People', String(doc.items.filter(it => isPerson(it.type)).length)) : null);
   const rooms = doc.rooms.length ? h('div', {class: 'psec'}, h('div', {class: 'psh'}, 'Rooms'),
-    ...doc.rooms.slice().sort((a, b) => Math.abs(polyArea(b.pts)) - Math.abs(polyArea(a.pts))).map(r => h('div', {class: 'stat', style: 'cursor:pointer', onclick: () => setSel([r.id])}, h('span', {}, h('span', {style: `display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;border:1px solid rgba(0,0,0,.2);background:${r.color}`}), r.name), h('b', {}, fmtArea(Math.abs(polyArea(r.pts))))))) : null;
+    ...doc.rooms.slice().sort((a, b) => Math.abs(polyArea(b.pts)) - Math.abs(polyArea(a.pts))).map(r => h('div', {class: 'stat', style: 'cursor:pointer', onclick: () => setSel([r.id])}, h('span', {}, h('span', {style: `display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;border:1px solid rgba(0,0,0,.2);background:${roomFill(r)}`}), r.name), h('b', {}, fmtArea(Math.abs(polyArea(r.pts))))))) : null;
   const tips = h('div', {class: 'psec tips'}, h('div', {class: 'psh'}, 'Quick start'),
     h('p', {}, 'Press R and drag to draw a room with walls. Type a size such as 4 x 3 to get an exact room.'),
     h('p', {}, 'Press W and click corners to draw walls. While drawing, type a length and press Enter.'),
@@ -3570,8 +3632,9 @@ function panelItem(p, it) {
     sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Size'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Size'}, ...NAPA_SIZES.map(([n, m, i], j) =>
       h('button', {type: 'button', role: 'radio', title: `The table: ${imp ? `${i[0]} × ${i[1]} in` : `${fmtLen(m[0])} × ${fmtLen(m[1])}`}`, 'aria-checked': String(k === j),
         onclick: () => { if (k !== j) change(() => setNapaSize(it, imp ? i.map(v => v * IN) : m.slice())); }}, n)))), sec.children[3]);
-    const fin = h('select', {'aria-label': 'Finish'}); NAPA_FINS.forEach(([v, n]) => fin.append(h('option', {value: v}, n))); fin.value = napaFin(it.style);
-    fin.addEventListener('change', () => { if (napaFin(fin.value) !== napaFin(it.style)) change(() => { it.style = napaFin(fin.value); }); });
+    const fin = h('select', {'aria-label': 'Finish'}); NAPA_FINS.forEach(([v, n]) => fin.append(h('option', {value: v}, n)));
+    if (hexOk(it.top)) { fin.append(h('option', {value: ''}, 'Your colour')); fin.value = ''; } else fin.value = napaFin(it.style);
+    fin.addEventListener('change', () => { const v = napaFin(fin.value); if (fin.value && (v !== napaFin(it.style) || hexOk(it.top))) change(() => { it.style = v; delete it.top; delete it.grain; }); });
     sec.insertBefore(row('Finish', fin), sec.children[4]);
   }
   if (it.type === 'projscreen') sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Screen'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Screen'}, ...[['down', 'Down'], ['up', 'Up']].map(([v, n]) =>
@@ -3581,9 +3644,20 @@ function panelItem(p, it) {
   if (LIB[it.type]?.mount) sec.insertBefore(h('div', {class: 'prow'}, h('span', {}, 'Mounting'), h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Mounting'}, ...mountsFor(it.type).map(([v, n]) =>
     h('button', {type: 'button', role: 'radio', 'aria-checked': String((it.mount || 'wall') === v), onclick: () => { if ((it.mount || 'wall') !== v) change(() => setItemMount(it, v)); }}, n)))), sec.children[2]);
   if (isSt) sec.append(row('Steps', numInput(it.steps || 12, v => change(() => it.steps = clamp(Math.round(v), 2, 60)))));
+  if (TOP_TYPES.has(it.type)) sec.append(...topRows(it));
   sec.append(h('div', {class: 'btnrow'}, pbtn('Rotate 90°', () => rotateSel(90), '', 'E'), pbtn('Mirror', () => flipSel(false), '', 'F'), pbtn('Duplicate', duplicateSel, '', 'Ctrl+D'), pbtn('Delete', deleteSel, 'danger')));
   p.append(sec);
   if (isSt) p.append(h('div', {class: 'psec tips'}, h('p', {}, 'The arrow points up the stairs. Rotate to change direction.')));
+}
+function topRows(it) {   // a table's colour (wood tones and paints, or any colour) and whether it shows the wood grain
+  const own = hexOk(it.top), grain = it.grain !== false;
+  const swb = (c, n, wood) => { const b = h('button', {class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(it.top === c), style: `background:${c}`});
+    b.addEventListener('click', () => { if (it.top !== c || grain !== wood) change(() => { it.top = c; if (wood) delete it.grain; else it.grain = false; }); }); return b; };
+  return [h('div', {class: 'prow'}, h('span', {}, 'Colour'), h('div', {class: 'swatches'}, ...TOP_WOODS.map(([c, n]) => swb(c, n, true)), ...TOP_PAINTS.map(([c, n]) => swb(c, n, false)),
+    colorInput(own ? it.top : TOP_WOODS[0][0], c => change(() => { it.top = c; })))),
+  checkRow('Wood grain', grain, v => change(() => { if (v) delete it.grain; else it.grain = false; })),
+  h('div', {class: 'pnote'}, own || !grain ? h('button', {class: 'plink', onclick: () => change(() => { delete it.top; delete it.grain; })}, 'Back to its own finish')
+    : it.type === 'desk' || isLDesk(it.type) || it.type === 'vevorbench' || it.type === 'napa' ? 'The colour is for the top; the frame keeps its own.' : 'The colour is for the wood: the top, and the legs of an all-wood table.')];
 }
 function panelGraphic(p, it) {   // a wall graphic: the picture, its size (it keeps its proportions), height off the floor, how far it stands off the wall
   const g = gfxById(it.gid), asp = gfxAspect(it);
@@ -3609,10 +3683,16 @@ function removeGfxFromMenu(g) {   // out of the menu; kept in this browser for d
 }
 function panelRoom(p, r) {
   const area = Math.abs(polyArea(r.pts));
-  const sw = h('div', {class: 'swatches'}, ...ROOM_COLORS.map(([c, n]) => { const b = h('button', {class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(r.color === c), style: `background:${c}`}); b.addEventListener('click', () => change(() => r.color = c)); return b; }));
+  const ft = floorType(r.floor), cur = roomFill(r);
+  const swb = (c, n, set) => { const b = h('button', {class: 'sw', title: n, 'aria-label': n, 'aria-pressed': String(cur === c), style: `background:${c}`}); b.addEventListener('click', () => change(set)); return b; };
+  const sw = ft ? h('div', {class: 'swatches'}, ...FLOOR_COLORS[ft].map(([c, n]) => swb(c, n, () => { r.floorColor = c; })), colorInput(cur, c => change(() => { r.floorColor = c; })))
+    : h('div', {class: 'swatches'}, ...ROOM_COLORS.map(([c, n]) => swb(c, n, () => { r.color = c; })));
+  const fsel = h('select', {'aria-label': 'Floor'}); FLOORS.forEach(([v, n]) => fsel.append(h('option', {value: v}, n))); fsel.value = ft;
+  fsel.addEventListener('change', () => { const v = floorType(fsel.value); if (v !== ft) change(() => { if (v) r.floor = v; else delete r.floor; delete r.floorColor; }); });
   const xs = r.pts.map(q => q.x), ys = r.pts.map(q => q.y), isRect = r.pts.length === 4 && r.pts.every(q => (Math.abs(q.x - Math.min(...xs)) < EPS || Math.abs(q.x - Math.max(...xs)) < EPS) && (Math.abs(q.y - Math.min(...ys)) < EPS || Math.abs(q.y - Math.max(...ys)) < EPS));
   p.append(h('div', {class: 'psec'}, h('div', {class: 'ph'}, 'Room'),
     row('Name', textInput(r.name, v => { r.name = v.slice(0, 80); }, {list: 'roomNames'})),
+    row('Floor', fsel),
     h('div', {class: 'prow'}, h('span', {}, 'Colour'), sw),
     row('Ceiling height', lenInput(roomCeiling(r), v => change(() => r.ceiling = v), HEIGHT_LIMITS.ceiling)),
     h('div', {class: 'pnote'}, r.ceiling > 0 ? h('button', {class: 'plink', onclick: () => change(() => r.ceiling = null)}, `Use the drawing default (${fmtLen(doc.ceilingHeight)})`) : 'Same as the drawing default'),
@@ -4811,13 +4891,14 @@ function showHelp() {
     h('p', {}, 'Wall (W): click each corner. While drawing, type a length (3.5, 350cm, 12\'6") and press Enter. Closing a loop adds a room; Enter, Esc or a double-click stops drawing. A new, empty drawing starts with the Wall tool, and the Walls / Room switch at the top changes between the two.'),
     h('p', {}, 'Wall lengths: click (or tap) a length on the plan and type a new one. The right-hand end of the wall moves (the lower end of an upright wall), and a rectangular room stays rectangular.'),
     h('p', {}, 'Room names: new rooms are called Room 1, Room 2 and so on. Select a room and click its name to rename it, double-click the room, or type in the panel.'),
+    h('p', {}, 'Floors: select a room and choose its Floor: a plain colour (the room’s colour, as before), Wood, Carpet, Tile or Concrete, each with colours of its own and any colour you like. The plan shows the boards (running the long way of the room), the carpet’s pile, the tile grid or the slab’s joints, and 3D and renders show the floor itself.'),
     h('p', {}, 'Doors, windows, stairs and furniture: choose one in the library, then click. Doors and windows attach to the nearest wall and cut an opening in it. Select a door to set its Position: Open, Half open or Closed. A swinging door’s leaf turns to match on the plan and in 3D, and a sliding door slides all the way, halfway or stays shut. In Walk, a closed door stops you. A TV or whiteboard can go on the wall or on a stand: choose in the bar at the top while placing it, or in the panel afterwards.'),
     h('p', {}, 'Fitting objects: as you place, move or resize an object, its edges snap flush against walls and against the edges of other objects, and a dashed line shows what it lined up with. Objects that usually stand against a wall (beds, sofas, desks, bookshelves, kitchen units, TVs, whiteboards, cabinets…) turn to back onto the nearest wall as you place them; Q and E turn them from there. Hold Alt (Option on a Mac) to place or move freely, or untick Snap under View to switch snapping off.'),
     h('p', {}, 'Dimension (D): click two points, then click a third time to place the line. Wall lengths and room areas are shown automatically; turn them off in the panel on the right.'),
     h('h3', {}, 'Keyboard'),
     h('div', {class: 'keys'}, ...K('V W R D T P H', 'Select, wall, room, dimension, text, paint, pan'), ...K('Ctrl Z / Ctrl Shift Z', 'Undo / redo'), ...K('Ctrl S', 'Save in this browser'),
       ...K('Delete', 'Delete the selection'), ...K('Ctrl D', 'Duplicate'), ...K('Q / E', 'Rotate 90° (Shift for 15°)'), ...K('F / Shift F', 'Mirror or flip a door swing / hinge'),
-      ...K('Arrow keys', 'Nudge (Shift for 10×)'), ...K('Alt / Option (hold)', 'Turn off snapping while you place, move or draw'), ...K('Shift / Alt-click (Paint)', 'Both sides of a wall / pick up a wall’s finish'), ...K('Space (hold)', 'Pan with the mouse'), ...K('0', 'Fit the drawing on screen'), ...K('G', 'Show or hide the grid')),
+      ...K('Arrow keys', 'Pan the plan when nothing is selected (hold to glide, Shift for faster); nudge the selection (Shift for 10×)'), ...K('Alt / Option (hold)', 'Turn off snapping while you place, move or draw'), ...K('Shift / Alt-click (Paint)', 'Both sides of a wall / pick up a wall’s finish'), ...K('Space (hold)', 'Pan with the mouse, or with the arrow keys while something is selected'), ...K('H', 'The Pan tool: drag anywhere to move the plan'), ...K('0', 'Fit the drawing on screen'), ...K('G', 'Show or hide the grid')),
     h('h3', {}, 'Saving'),
     h('p', {}, 'Drawings are stored in this browser on this device, and your latest work is kept even if you close the tab.'),
     h('p', {}, 'Export → Drawing file downloads a .floorplan file. Import it (or drop it onto the page) on any device to add it to your drawings. Export → All saved drawings puts every drawing in one file, which is a good backup.'),
@@ -4829,6 +4910,7 @@ function showHelp() {
     h('p', {}, 'Paint works in 3D too. Choose Paint in the bar at the top (or press P), pick a paint, panel or wallpaper in the panel on the right, and click the side of a wall: the face under the pointer lights up in that colour, labelled with the room it faces, and a wall that runs past several rooms is done a room at a time (or a column at a time, with By column), as on the plan. Click a door to paint it or put a panel on it. In Overview, clicking a floor does every wall facing into that room; in Walk, clicking the floor still walks you there. Shift-click does both sides of a wall, Alt-click (or Pick up) copies a wall’s finish, and each click is one undo. Drag to look around as usual; Esc stops painting.'),
     h('p', {}, 'Move (in the bar at the top, or press M) lets you rearrange furniture in 3D. Drag an object and it slides over the floor, snapping against walls and other objects as on the plan (hold Alt, or Option on a Mac, to move it freely, and Shift to keep it in line); things like a printer or a vase land on the desk or table you drop them on. Click an object to select it: Q and E turn it (Shift for 15°), F mirrors it, Delete removes it, and the panel on the right changes its size, height and the rest. Each move is one undo. Dragging anywhere else still looks around, and in Walk, clicking the floor still walks you there. Esc lets go of the selection, then stops moving.'),
     h('p', {}, 'Furniture in 3D is made of its materials: wood with its grain running along each part, fabric on sofas, beds and chairs, brushed metal, and stone worktops. Renders use them too.'),
+    h('p', {}, 'Table colours: select a table, desk or workbench and pick its Colour: five wood tones (with the grain) or six paints (without), or any colour. Wood grain turns the grain on or off for any colour, even the table’s own; Back to its own finish undoes it. The colour goes on the top, and on the legs of an all-wood table; metal frames keep their own. The plan shows the top in it.'),
     h('p', {}, 'Apart from painting and moving furniture, the 3D view shows your plan; editing happens in Plan view, and changes you make in the panel or with undo appear in 3D straight away. Furniture, people and room names can be turned off in the bar at the top, and Save image keeps a picture of the current view. When you come back to 3D, it opens where you left it.'),
     h('div', {class: 'keys'}, ...K('Arrow keys', 'Overview: turn the model. Walk: ↑ ↓ walk, ← → turn'), ...K('W A S D', 'Overview: move the view. Walk: walk, and step sideways'),
       ...K('Q / E', 'Walk: turn left or right'), ...K('Shift (hold)', 'Walk faster'), ...K('+ / −', 'Overview: zoom in and out'), ...K('0', 'Show the whole plan'),
@@ -4841,7 +4923,7 @@ function showHelp() {
     h('h3', {}, 'Custom objects'),
     h('p', {}, 'Custom objects in the library has two 3D printers (Bambu Lab H2C and Anker M5), wall shelves, a pegboard for the wall or on a stand, an oval conference table, an L-shaped desk, a console table, decor (vases, books or a bowl), a mini fridge, a water cooler, a tool chest, a shop cabinet, a drill press, a bench vise, an arc floor lamp (Plalum), a Nespresso Vertuo Pop+ coffee machine, a leaning ladder bookcase (Zipcode Design Loucks: five shelves, deepest at the bottom), a Mastercraft 5-shelf storage rack, a VEVOR adjustable workbench, an OSP Napa conference table, an IKEA ALEX drawer unit with drop-file storage, an IKEA MARKFROST table lamp with a MOLNART bulb, a VEVOR 2-in-1 rolling tool chest, a VEVOR 60-drawer parts organizer and a SPECSTAR 84 in motorized projector screen and a Grandder L-shaped standing desk. The printers, the decor, the drill press, the vise, the Nespresso, the table lamp and a parts organizer set On a bench sit on the desk, table, counter, bench or cabinet under them, if there is one; a drill press on a bench is a benchtop one. The floor lamp lights up evening and night renders from its shade, and the table lamp from its bulb. Select a Napa table to choose its size (8 ft or 6 ft) and its finish (Espresso, Mahogany or Urban Walnut), a parts organizer to hang it on the wall or stand it on a bench, and a projector screen to pull it down or roll it up. New object makes your own: give it a name, a shape, a colour, its size and height, and how far off the floor it sits. It stays in the library for all your drawings in this browser; drawings you save or export carry their own copy. While placing one, Edit… changes it or removes it from the library.'),
     h('p', {}, 'Wall graphics: Add SVG, under Custom objects, puts an SVG on a wall: a logo, artwork, a sign or a decal. Choose the file, then click by a wall; it hangs flat on the wall, facing into the room, with its middle at eye level. Select it to set its width or height (it keeps its proportions), how high it is off the floor and how far it stands off the wall, or to replace the SVG. See-through parts of the SVG let the wall show in 3D and in renders. In 3D, Move slides it along its wall (hold Alt to move it anywhere). Each SVG you add gets its own tile, kept in this browser for all your drawings; exported drawing files carry them. Scripts, links and anything embedded from elsewhere are taken out of an SVG when it comes in.'),
-    h('p', {}, 'Desks and tables (the dining table, round table, desk, conference table, Napa table, L-shaped desk and L standing desk) come with chairs or without. Choose With chairs or No chairs in the bar while placing one, or under Chairs in the panel for one you have placed. Width and depth are the whole footprint, and the panel also gives the other size: the table itself, or what it takes up with its chairs. Switching keeps the top where it is and the same size. An L-shaped desk’s chair sits in the corner of the L, so its size is the same either way; Mirror puts the return on the other side. For a chair on its own, Chair is under Furniture; next to Kitchen sink, Single sink has one bowl.'),
+    h('p', {}, 'Desks and tables (the dining table, round table, desk, conference table, Napa table, L-shaped desk and L standing desk) come with chairs or without. Choose With chairs or No chairs in the bar while placing one, or under Chairs in the panel for one you have placed. Width and depth are the whole footprint, and the panel also gives the other size: the table itself, or what it takes up with its chairs. Each takes a colour of its own (see Table colours). Switching keeps the top where it is and the same size. An L-shaped desk’s chair sits in the corner of the L, so its size is the same either way; Mirror puts the return on the other side. For a chair on its own, Chair is under Furniture; next to Kitchen sink, Single sink has one bowl.'),
     h('h3', {}, 'Paint, panels and wallpaper'),
     h('p', {}, 'Choose Paint (P) in the toolbar. The panel on the right holds everything you can put on a wall: paint colours and patterns, the panels and wallpaper, and Remove. Pick one, then click a side of a wall: the side under the pointer lights up in that colour, labelled with the room it faces. A wall that runs past more than one room is done a room at a time: the part in the room you point at, up to the wall between the rooms (if that wall is moved later, the paint follows it). Drag along walls to do several in one go, click inside a room to do every wall facing into it, and hold Shift for both sides of a wall. Remove takes things off, and the four choices under Remove at the top of the palette say what: Top layer (a panel or wallpaper, or the paint where there is none), Panel or wallpaper (the paint underneath stays), Pattern (the colour stays, plain) or Everything (back to a bare wall, or a door back to wood). Alt-click (Option-click on a Mac), or Pick up in the bar, copies a wall’s finish onto the brush. Each stroke is one undo.'),
     h('p', {}, 'Whole wall or by column: Apply to in the palette chooses. Whole wall does a side (a room’s part of it) at a time. By column does one column at a time: the side is cut into columns from where it starts, each as wide as the panel or wallpaper on the brush, so they line up with its seams (paint and Remove use the width of the last panel you chose). Change Column width for any other width. The label by the pointer says which column it is, such as column 2 of 5; drag along a wall to do several, and columns next to each other with the same finish join up.'),
@@ -4927,7 +5009,7 @@ function wire() {
    The viewer lives in view3d.js and is loaded only when 3D is opened, so the editor never
    depends on it. It gets a plain copy of the drawing and can't change it. If it fails in any
    way, it is closed and the plan carries on. */
-const V3D_API = 23, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
+const V3D_API = 24, EMPTY_3D = 'Nothing to show in 3D yet. Draw some walls or rooms on the plan first.';
 let v3d = null, v3dLoading = null, v3dLast = null;   // v3dLast: how the 3D view was left, to pick up there next time
 const v3dKey = () => current.id || 'unsaved:' + doc.name;
 function v3dOptions() { return Object.assign({furniture: true, people: true, labels: true}, prefs.v3d || {}); }
@@ -5033,9 +5115,10 @@ function model3D() {   // a plain, read-only copy of the drawing for the viewer
       ...(df ? {fin: {color: df.color || null, pattern: df.pattern || null, panel: dp ? dp.id : null}} : {})});
   }
   return {api: V3D_API, defaultHeight: doc.ceilingHeight, walls, openings, finishes, panels,
-    rooms: doc.rooms.map(r => { const l = roomLabelPos(r); return {name: r.name, color: r.color, ceiling: roomCeiling(r), pts: r.pts.map(q => ({x: q.x, y: q.y})), label: {x: l.x, y: l.y}}; }),
+    rooms: doc.rooms.map(r => { const l = roomLabelPos(r); return {name: r.name, color: roomFill(r), floor: r.floor || null, ceiling: roomCeiling(r), pts: r.pts.map(q => ({x: q.x, y: q.y})), label: {x: l.x, y: l.y}}; }),
     items: doc.items.map(it => { const r = roomAt(P(it.x, it.y)); return {id: it.id, type: it.type, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flip: !!it.flip, steps: it.steps || 0, cat: LIB[it.type] ? LIB[it.type].cat : 3, ceil: r ? roomCeiling(r) : doc.ceilingHeight, style: it.style || null, height: it.height || null, mount: it.mount || null, chairs: LIB[it.type] && LIB[it.type].chairs ? it.chairs !== false : null, base: onSurface(it) ? surfaceUnder(it) : 0,
-      zH: hasHeight(it) ? objH(it) : null, zE: hasElev(it) ? objE(it) : 0, color: it.type === 'custom' ? it.color : null, shape: it.type === 'custom' ? it.shape : null, gid: it.type === 'graphic' ? it.gid : null}; }), graphics: graphics3D()};
+      zH: hasHeight(it) ? objH(it) : null, zE: hasElev(it) ? objE(it) : 0, color: it.type === 'custom' ? it.color : null, shape: it.type === 'custom' ? it.shape : null, gid: it.type === 'graphic' ? it.gid : null,
+      top: TOP_TYPES.has(it.type) && hexOk(it.top) ? it.top : null, grain: TOP_TYPES.has(it.type) ? it.grain !== false : null}; }), graphics: graphics3D()};
 }
 const emptyFor3D = () => !(doc.walls.length || doc.rooms.length || doc.items.length);
 function set3DSwitch(on) { document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === on))); }
